@@ -6,3 +6,15 @@
 - Added docs/ARCHITECTURE.md (modules, data flow, dependency justifications).
 - Environment note: system python3 is 3.10 (not 3.11); code must stay 3.10-compatible.
 - Open: pytest 9.x crashes internally on this interpreter; pinned 8.3.5.
+
+## M1 — Evidence model + LLM hardening
+- Added ai/evidence.py: Pydantic Fact/Period, integer-INR money, NaN/inf/negative/ceiling
+  rejection, unknown periods, derived-fact input requirement, append-only EvidenceLedger
+  with supersession and JSON round-trip.
+- Rewrote ai/llm.py: retries+backoff on 429/5xx/timeouts only, error bodies never leaked,
+  configurable LLM_MAX_TOKENS (Anthropic was hardcoded 1024), Gemini concatenates all
+  text parts, schema-validated complete_json/parse_json_model, MockProvider with
+  recorded responses in demo_data/recorded/ (auto-used when DEMO_MODE=1, provider=mock,
+  or no API key).
+- tests: +test_evidence.py (16), +test_llm.py (13). Suite: 74 passed.
+- Open: model IDs left unchanged (could not verify against live provider docs offline).
