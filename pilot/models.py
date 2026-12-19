@@ -137,6 +137,7 @@ documents = Table(
     Column("detected_mime", String(128), default=""),
     Column("original_filename_meta", String(255), default=""),
     Column("kind", String(32), default="document"),  # document|statement
+    Column("extraction_json", Text, default="{}"),
     Column("uploaded_at", DateTime(timezone=True), default=_now),
     Column("deleted_at", DateTime(timezone=True)),
     UniqueConstraint("case_id", "sha256", name="uq_doc_case_sha"),

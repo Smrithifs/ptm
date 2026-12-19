@@ -187,17 +187,21 @@ def _demo_extraction(image_bytes: bytes) -> Optional[dict]:
     return json.loads(path.read_text())
 
 
-def _live_extract(image_bytes: bytes, mime_type: str) -> dict:
+def _live_extract(image_bytes: bytes, mime_type: str,
+                  ctx=None) -> dict:
     cls = complete_json(_CLASSIFY_PROMPT, Classification,
-                        images=[(mime_type, image_bytes)], task="doc_classify")
+                        images=[(mime_type, image_bytes)], task="doc_classify",
+                        ctx=ctx)
     dtype = cls.document_type.strip().lower()
     if dtype == "supplier_invoice":
         out = complete_json(_INVOICE_PROMPT, SupplierInvoiceOut,
-                            images=[(mime_type, image_bytes)], task="doc_invoice")
+                            images=[(mime_type, image_bytes)], task="doc_invoice",
+                            ctx=ctx)
         return {"document_type": "supplier_invoice", "raw": out.model_dump()}
     if dtype == "khata":
         out = complete_json(_KHATA_PROMPT, KhataLedgerOut,
-                            images=[(mime_type, image_bytes)], task="doc_khata")
+                            images=[(mime_type, image_bytes)], task="doc_khata",
+                            ctx=ctx)
         return {"document_type": "khata", "raw": out.model_dump()}
     return {"document_type": "other", "raw": {}}
 
@@ -384,7 +388,8 @@ def _result_to_facts(result: dict, merchant_id: str, doc_ref: str) -> list[Fact]
 
 def read_document(image_bytes: bytes, mime_type: str, merchant_id: str,
                   known_documents: Optional[list[dict]] = None,
-                  document_id: Optional[str] = None) -> dict:
+                  document_id: Optional[str] = None,
+                  ctx=None) -> dict:
     """Classify, extract, validate and ledger an uploaded document image.
 
     Returns a result dict: document_type, status ('ok' | 'needs_verification' |
@@ -408,7 +413,7 @@ def read_document(image_bytes: bytes, mime_type: str, merchant_id: str,
                     "fingerprint": "", "confidence": "low", "notes": ""}
         extracted = recorded
     else:
-        extracted = _live_extract(image_bytes, mime_type)
+        extracted = _live_extract(image_bytes, mime_type, ctx=ctx)
 
     dtype = extracted.get("document_type", "other")
     issues: list[str] = []

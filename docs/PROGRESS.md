@@ -124,3 +124,22 @@
 - lender list_cases now enforces assigned/org-wide visibility (was leaking
   all org-shared cases). Merchant contact gated by contact_sharing consent.
 - 122 tests green.
+
+## Pilot Phase A — S3 (engine integration, part 1)
+- ai/platform_data.py: PlatformDataProvider (Synthetic/UploadedStatement/
+  Null). Uploaded CSV -> upi_sales_* facts, source_type=uploaded_statement,
+  document_extracted only. Image/PDF statement via LLM under consent ctx.
+- evidence.py: new source_type uploaded_statement (never source_verified).
+- cashflow.py: _observed_revenue prefers platform-verified, falls back to
+  uploaded statements labelled document-extracted; conservative scenario
+  counts it per flagged default policy. DEMO01 numbers unchanged.
+- llm.py: ProcessingContext + ConsentRequired gate for real providers
+  (mock exempt). ctx threaded through bill_reader/interview transcribe.
+- pilot/filestore.py: FileStore iface, LocalFileStore (private dir, random
+  keys), S3FileStore (lazy boto3, SSE). validate_upload ext+magic+mime+size.
+- pilot/engine_bridge.py: ledger<->DB bridge, interview answer/next_question,
+  ingest_upload (consent+quota+dedupe), memo build/save. Merchant financing
+  range hidden by default.
+- repo: document extraction_json, find_by_sha dedupe, document_extractions.
+- tests/test_llm.py: 3 calls now pass ctx=_ctx() (consent gate is a
+  behavioural change; retry logic unchanged). 130 tests green.

@@ -102,6 +102,30 @@ def _upi_monthly(ledger) -> tuple[Optional[int], list[str]]:
     return None, []
 
 
+def _observed_revenue(ledger) -> tuple[Optional[int], list[str], str]:
+    """Best OBSERVED digital-revenue figure and its provenance.
+
+    Preference order: platform-verified UPI windows first; then merchant-
+    uploaded statements (source_type='uploaded_statement', status
+    'document_extracted'). Returns (monthly_inr, fact_ids, basis) where
+    basis is 'platform_verified' | 'document_extracted' | 'none'.
+    """
+    for statuses, want_src in (({"source_verified"}, None),
+                                ({"document_extracted"}, "uploaded_statement")):
+        for field_name in ("upi_sales_90d_inr", "upi_sales_30d_inr"):
+            f = _latest(ledger, field_name, statuses=statuses)
+            if f is None:
+                continue
+            if want_src and f.source_type != want_src:
+                continue
+            me = _monthly_equiv(f)
+            if me is not None:
+                basis = ("platform_verified" if statuses == {"source_verified"}
+                         else "document_extracted")
+                return me, [f.id], basis
+    return None, [], "none"
+
+
 def _invoice_monthly_purchases(ledger) -> tuple[Optional[int], list[str], list[str]]:
     """Sum monthly-equivalents of invoices with KNOWN periods only.
     Unknown-period invoices are single purchases and are never converted."""
@@ -132,11 +156,19 @@ def build_component_table(ledger: EvidenceLedger,
     comps: list[Component] = []
     assumptions: list[str] = []
 
-    upi, upi_ids = _upi_monthly(ledger)
-    comps.append(Component(
-        "upi_revenue", "UPI revenue (verified channel)", "revenue",
-        "available" if upi is not None else "missing", upi, upi_ids,
-        "Monthly equivalent of the observed UPI window (source-verified)."))
+    upi, upi_ids, upi_basis = _observed_revenue(ledger)
+    if upi_basis == "platform_verified":
+        comps.append(Component(
+            "upi_revenue", "UPI revenue (verified channel)", "revenue",
+            "available" if upi is not None else "missing", upi, upi_ids,
+            "Monthly equivalent of the observed UPI window (source-verified)."))
+    else:
+        comps.append(Component(
+            "upi_revenue", "Observed digital revenue (uploaded statement)",
+            "revenue",
+            "estimated" if upi is not None else "missing", upi, upi_ids,
+            "Document-extracted from a merchant-uploaded statement — NOT "
+            "platform-verified." if upi is not None else ""))
 
     cash_f = _fact_for_fields(ledger, DECLARED_MONTHLY["cash_revenue_declared"])
     # Khata monthly-equivalent is computed purely (never written to the
@@ -281,6 +313,15 @@ def scenario_flows(comps: list[Component], ledger: EvidenceLedger,
     base_rev = ((upi or 0) + doc_supported
                 + uncorroborated * (1 - cfg.cash_haircut_pct / 100))
     upside_rev = (upi or 0) + (cash_decl or 0) + (other_dig or 0)
+    _u, _ids, obs_basis = _observed_revenue(ledger)
+    cons_basis = ("verified UPI revenue only; no declared or "
+                  "document-estimated cash counted"
+                  if obs_basis == "platform_verified"
+                  else ("observed digital revenue from a merchant-uploaded "
+                        "statement (document-extracted, not platform-"
+                        "verified); no declared or document-estimated cash "
+                        "counted" if obs_basis == "document_extracted"
+                        else "no observed revenue baseline"))
 
     def fcf(rev):
         # Free cash BEFORE new-debt service but AFTER existing obligations is
@@ -293,8 +334,7 @@ def scenario_flows(comps: list[Component], ledger: EvidenceLedger,
             "revenue_inr": conservative_rev,
             "cash_included_inr": 0,
             "document_supported_cash_inr": 0,
-            "cash_basis": ("verified UPI revenue only; no declared or "
-                           "document-estimated cash counted"),
+            "cash_basis": cons_basis,
             "free_cash_flow_inr": fcf(conservative_rev),
         },
         "base": {
@@ -318,13 +358,21 @@ def scenario_flows(comps: list[Component], ledger: EvidenceLedger,
             "free_cash_flow_inr": fcf(upside_rev),
         },
     }
+    # Provenance of the observed-revenue figure, for honest labelling.
+    obs_note = (""
+        if obs_basis == "platform_verified"
+        else ("Observed revenue comes from a merchant-uploaded statement "
+              "(document-extracted, not platform-verified) and counts in "
+              "the conservative scenario per pilot default policy."
+              if obs_basis == "document_extracted" else ""))
     return {"status": "ok", "missing": [], "scenarios": scenarios,
+            "observed_revenue_basis": obs_basis,
             "opex_missing_fields": opex_missing,
             "note": ("Ranges, not point promises. Conservative counts verified "
                      "UPI revenue only; document-supported cash is a labelled "
                      "derived estimate counted in base and upside. Missing "
                      "rent/wages/utilities make the flow insufficient_evidence "
-                     "— missing opex is never treated as zero.")}
+                     "— missing opex is never treated as zero. " + obs_note)}
 
 
 def upi_trend_stats(daily: list[dict]) -> dict:

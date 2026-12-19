@@ -17,6 +17,7 @@ import os
 import random
 import re
 import time
+from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Callable, Optional, Sequence, Type
 
@@ -46,6 +47,24 @@ class LLMError(RuntimeError):
         super().__init__(message)
         self.status = status
         self.retryable = retryable
+
+
+@dataclass
+class ProcessingContext:
+    """Proof that external AI processing is allowed for this call.
+
+    Required for every call that would reach a real (non-mock) provider:
+    ai_processing consent AND AI_PROVIDER_ENABLED must both be true.
+    MockProvider makes no external call and is exempt (demo/tests).
+    """
+    ai_processing_consent: bool
+    provider_enabled: bool
+    user_id: str = ""
+    case_id: str = ""
+
+
+class ConsentRequired(LLMError):
+    """Raised before any network I/O when consent/provider gate fails."""
 
 
 def demo_mode() -> bool:
@@ -229,13 +248,23 @@ def complete(
     json_output: bool = True,
     task: Optional[str] = None,
     max_tokens: Optional[int] = None,
+    ctx: Optional[ProcessingContext] = None,
 ) -> str:
     """Send one prompt (optionally with images or WAV audio) and return the model's text.
 
     Retries with exponential backoff on HTTP 429/5xx, timeouts and network
     errors only. `task` is an optional routing hint used by MockProvider.
+    `ctx` is REQUIRED for real providers: it must prove ai_processing
+    consent and AI_PROVIDER_ENABLED, or ConsentRequired is raised before
+    any network I/O. MockProvider (demo/tests, no external call) is exempt.
     """
     name, key, model = _resolve()
+    if name != "mock":
+        if ctx is None or not ctx.ai_processing_consent \
+                or not ctx.provider_enabled:
+            raise ConsentRequired(
+                "External AI processing requires recorded ai_processing "
+                "consent and AI_PROVIDER_ENABLED.")
     if audio is not None and name != "gemini" and name != "mock":
         raise LLMError("Voice input is only wired for LLM_PROVIDER=gemini. Use typed answers instead.")
     fn = PROVIDERS[name]
@@ -295,3 +324,13 @@ def complete_json(prompt: str, schema: Type[BaseModel], **kwargs: Any) -> BaseMo
     """complete() + schema validation in one call."""
     text = complete(prompt, json_output=True, **kwargs)
     return parse_json_model(text, schema)
+
+
+def processing_context(*, ai_processing_consent: bool,
+                       provider_enabled: bool,
+                       user_id: str = "", case_id: str = ""
+                       ) -> ProcessingContext:
+    """Convenience constructor for call sites."""
+    return ProcessingContext(ai_processing_consent=ai_processing_consent,
+                             provider_enabled=provider_enabled,
+                             user_id=user_id, case_id=case_id)

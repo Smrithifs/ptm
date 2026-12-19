@@ -25,6 +25,7 @@ MAX_AMOUNT_INR = 100_000_000  # ₹10 crore sanity ceiling for any single fact
 SourceType = Literal[
     "upi", "interview", "supplier_invoice", "khata",
     "repayment_history", "merchant_expense", "derived",
+    "uploaded_statement",
 ]
 VerificationStatus = Literal[
     "source_verified",        # platform-observed data (UPI feed, repayment records)
@@ -78,6 +79,10 @@ ALLOWED_STATUS = {
                          "cross_source_corroborated"},
     "khata": {"document_extracted", "unverified", "contradictory",
               "cross_source_corroborated"},
+    # Merchant-uploaded bank/app statement: document-extracted only —
+    # NEVER source_verified (that is reserved for platform feeds).
+    "uploaded_statement": {"document_extracted", "unverified",
+                           "contradictory", "cross_source_corroborated"},
     "derived": {"unverified", "contradictory", "cross_source_corroborated"},
 }
 

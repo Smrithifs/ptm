@@ -373,13 +373,13 @@ def parse_slot_value(slot: Slot, text: str, lang: str = "en") -> dict[str, Any]:
             "needs_confirm": amt.get("needs_confirm", False)}
 
 
-def transcribe(audio_bytes: bytes, lang: str) -> str:
+def transcribe(audio_bytes: bytes, lang: str, ctx=None) -> str:
     """Record-and-transcribe: returns transcript text for the merchant to
     confirm. This is NOT a real-time voice conversation."""
     prompt = (f"Transcribe this audio. The speaker is talking in {LANG_NAMES[lang]}. "
               "Return only the transcript text, with no commentary.")
     return complete(prompt, audio=audio_bytes, json_output=False,
-                    task="transcribe").strip()
+                    task="transcribe", ctx=ctx).strip()
 
 
 # ------------------------------------------------------------- engine

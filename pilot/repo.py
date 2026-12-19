@@ -539,22 +539,31 @@ class Repo:
     def _case_owned(self, principal: Principal, case_id: str) -> dict:
         return self.get_case(principal, case_id)  # visibility-checked
 
-    def add_document(self, principal: Principal, case_id: str, *,
-                     storage_key: str, sha256: str, size: int,
-                     detected_mime: str, filename_meta: str,
-                     kind: str = "document") -> dict:
+    def find_document_by_sha(self, principal: Principal, case_id: str,
+                             sha256: str) -> dict | None:
         self._case_owned(principal, case_id)
-        existing = self.s.execute(select(m.documents).where(
+        row = self.s.execute(select(m.documents).where(
             m.documents.c.case_id == case_id,
             m.documents.c.sha256 == sha256,
             m.documents.c.deleted_at.is_(None))).mappings().first()
+        return dict(row) if row else None
+
+    def add_document(self, principal: Principal, case_id: str, *,
+                     storage_key: str, sha256: str, size: int,
+                     detected_mime: str, filename_meta: str,
+                     kind: str = "document",
+                     extraction: dict | None = None) -> dict:
+        self._case_owned(principal, case_id)
+        existing = self.find_document_by_sha(principal, case_id, sha256)
         if existing:
-            return dict(existing)  # dedupe by (case, sha256)
+            return existing  # dedupe by (case, sha256)
         vals = dict(document_id=str(__import__("uuid").uuid4()),
                     case_id=case_id, owner_user_id=principal.user_id,
                     storage_key=storage_key, sha256=sha256, size=size,
                     detected_mime=detected_mime,
                     original_filename_meta=filename_meta, kind=kind,
+                    extraction_json=json.dumps(extraction or {},
+                                               ensure_ascii=False, default=str),
                     uploaded_at=_now())
         self.s.execute(m.documents.insert().values(**vals))
         _audit(self.s, principal, "document_uploaded",
@@ -579,6 +588,23 @@ class Repo:
             select(m.documents).where(m.documents.c.case_id == case_id,
                                       m.documents.c.deleted_at.is_(None))
             .order_by(m.documents.c.uploaded_at)).mappings()]
+
+    def document_extractions(self, principal: Principal,
+                             case_id: str) -> list[dict]:
+        """Stored read_document() outputs for reconciliation's document
+        rules (duplicate detection etc.)."""
+        self._case_owned(principal, case_id)
+        rows = self.s.execute(
+            select(m.documents.c.extraction_json)
+            .where(m.documents.c.case_id == case_id,
+                   m.documents.c.deleted_at.is_(None))).scalars().all()
+        out = []
+        for r in rows:
+            try:
+                out.append(json.loads(r or "{}"))
+            except json.JSONDecodeError:
+                continue
+        return out
 
     def mark_document_deleted(self, principal: Principal,
                               document_id: str) -> dict:

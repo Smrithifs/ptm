@@ -6,7 +6,15 @@ import pytest
 import requests
 
 import ai.llm as llm
-from ai.llm import LLMError, MockProvider, complete, parse_json_model, parse_json_object
+from ai.llm import (LLMError, MockProvider, ProcessingContext, complete,
+                    parse_json_model, parse_json_object)
+
+
+def _ctx():
+    # pilot consent gate: these tests exercise retry logic, so they
+    # present a valid ProcessingContext (consent + provider enabled).
+    return ProcessingContext(ai_processing_consent=True,
+                             provider_enabled=True)
 from pydantic import BaseModel
 
 
@@ -105,7 +113,7 @@ def test_retries_on_retryable_then_succeeds(monkeypatch):
         return "done"
 
     monkeypatch.setitem(llm.PROVIDERS, "gemini", flaky)
-    assert complete("p") == "done"
+    assert complete("p", ctx=_ctx()) == "done"
     assert calls["n"] == 3
 
 
@@ -120,7 +128,7 @@ def test_no_retry_on_non_retryable(monkeypatch):
 
     monkeypatch.setitem(llm.PROVIDERS, "gemini", bad)
     with pytest.raises(LLMError):
-        complete("p")
+        complete("p", ctx=_ctx())
     assert calls["n"] == 1
 
 
@@ -134,7 +142,7 @@ def test_network_error_retried_and_wrapped(monkeypatch):
 
     monkeypatch.setitem(llm.PROVIDERS, "gemini", neterr)
     with pytest.raises(LLMError) as ei:
-        complete("p")
+        complete("p", ctx=_ctx())
     assert "secret" not in str(ei.value)
     assert "ConnectionError" in str(ei.value)
 

@@ -126,6 +126,7 @@ def upgrade() -> None:
         sa.Column("detected_mime", sa.String(128)),
         sa.Column("original_filename_meta", sa.String(255)),
         sa.Column("kind", sa.String(32)),
+        sa.Column("extraction_json", sa.Text),
         sa.Column("uploaded_at", sa.DateTime(timezone=True)),
         sa.Column("deleted_at", sa.DateTime(timezone=True)),
         sa.UniqueConstraint("case_id", "sha256", name="uq_doc_case_sha"),
