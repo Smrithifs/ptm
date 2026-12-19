@@ -22,7 +22,7 @@ from ai.llm import LLMError, complete
 from ai.reconciliation import ReconReport, run_reconciliation
 
 LANG_NAMES = {"en": "English", "hi": "Hindi", "kn": "Kannada"}
-MAX_QUESTIONS_DEFAULT = 16
+MAX_QUESTIONS_DEFAULT = 24   # 14 slots + follow-ups + one clarify re-ask each
 MAX_EXTRACT_FAILURES = 2
 
 
@@ -259,14 +259,35 @@ class Question:
     text: str
     seq: int
     reason: str = ""
+    clarify: bool = False        # re-ask of an answered slot for clarification
+    discrepancy: Optional[Any] = None
+
+
+# Generic clarification wording (en/hi/kn). {evidence} and {declared} are
+# filled with formatted rupee figures by the engine.
+CLARIFY_TEMPLATES = {
+    "en": ("Our records show {evidence}, but you told us {declared}. "
+           "Which figure is correct?"),
+    "hi": ("हमारे रिकॉर्ड में {evidence} दिखता है, लेकिन आपने {declared} बताया। "
+           "कौन सा आंकड़ा सही है?"),
+    "kn": ("ನಮ್ಮ ದಾಖಲೆಗಳಲ್ಲಿ {evidence} ತೋರಿಸುತ್ತದೆ, ಆದರೆ ನೀವು {declared} "
+           "ಹೇಳಿದ್ದೀರಿ. ಯಾವ ಸಂಖ್ಯೆ ಸರಿಯಾಗಿದೆ?"),
+}
 
 
 class InterviewEngine:
-    """Deterministic interview state machine over an EvidenceLedger."""
+    """Deterministic interview state machine over an EvidenceLedger.
+
+    Answered/declined state is DERIVED from the ledger facts and persisted
+    turns — a restored engine never re-asks what the ledger already knows.
+    A follow-up discrepancy may re-ask an already-answered slot exactly once,
+    with clarification wording, and the new answer supersedes the old fact.
+    """
 
     def __init__(self, ledger: EvidenceLedger, lang: str = "en",
                  max_questions: int = MAX_QUESTIONS_DEFAULT,
-                 rephrase_fn: Optional[Callable[[str, str, str], str]] = None):
+                 rephrase_fn: Optional[Callable[[str, str, str], str]] = None,
+                 turns: Optional[list[dict]] = None):
         if lang not in LANG_NAMES:
             raise ValueError(f"Unsupported language: {lang}")
         self.ledger = ledger
@@ -280,23 +301,90 @@ class InterviewEngine:
         self.report: Optional[ReconReport] = None
         self._current: Optional[Question] = None
         self._asked_slots: list[str] = []
+        self._clarify_asked: set[str] = set()    # slots already re-asked once
         self.done_reason: Optional[str] = None
         self.handoff_notes: list[str] = []
+        self._derive_state(turns or [])
+
+    # -- state derivation ----------------------------------------------
+
+    def _derive_state(self, turns: list[dict]) -> None:
+        """Rebuild answered/declined/failure state from ledger facts first,
+        then overlay persisted turns (which carry declined/failed outcomes
+        that leave no fact behind)."""
+        # 1. ledger facts answer slots directly — covers facts added by any
+        #    path (interview, restore, manual entry).
+        for slot in SLOTS:
+            for fname in slot.ledger_fields:
+                f = self.ledger.latest(fname)
+                if f is not None:
+                    self.answered[slot.slot_id] = f.id
+                    break
+        # 2. persisted turns restore declined slots, failures and history.
+        for t in sorted(turns, key=lambda x: x.get("seq") or 0):
+            sid = t.get("slot")
+            if not sid:
+                continue
+            status = t.get("status")
+            if status == "answered" and t.get("fact_id"):
+                self.answered[sid] = t["fact_id"]
+            elif status == "declined":
+                self.declined.add(sid)
+                self.answered[sid] = "declined"
+            elif status == "extract_failed":
+                self.extract_failures[sid] = \
+                    self.extract_failures.get(sid, 0) + 1
+            elif status == "handoff":
+                self.declined.add(sid)
+                self.extract_failures[sid] = \
+                    self.extract_failures.get(sid, 0) + 1
+                self.handoff_notes.append(
+                    t.get("note") or f"Slot '{sid}' handed off to a human.")
+            if status == "clarify":
+                self._clarify_asked.add(sid)
+            self._asked_slots.append(sid)
+            self.history.append({
+                "seq": t.get("seq"), "slot": sid,
+                "question": t.get("question", ""),
+                "answer_text": t.get("answer_text", ""),
+                "status": status or "restored",
+                "note": t.get("note", ""),
+                "fact_id": t.get("fact_id"),
+                "reason": t.get("reason") or "restored",
+            })
 
     # -- selection -----------------------------------------------------
 
-    def _open_followups(self) -> list[str]:
+    def _ensure_report(self) -> ReconReport:
         if self.report is None:
             self.report = run_reconciliation(self.ledger)
-        slots = []
-        for d in self.report.data_inconsistencies:
+        return self.report
+
+    def _sales_gap_discrepancy(self) -> bool:
+        """True when declared sales diverge from observed UPI beyond
+        tolerance — the only situation where asking about cash sales helps."""
+        rep = self._ensure_report()
+        return any(d.type in ("unexplained_sales_gap", "declared_below_observed")
+                   for d in rep.data_inconsistencies)
+
+    def _open_followups(self) -> list[tuple[str, Any]]:
+        rep = self._ensure_report()
+        out: list[tuple[str, Any]] = []
+        seen: set[str] = set()
+        for d in rep.data_inconsistencies:
             if not d.needs_followup:
                 continue
             sid = FOLLOWUP_MAP.get(d.type)
-            if sid and sid not in self.answered and sid not in self.declined \
-                    and sid not in self._asked_slots:
-                slots.append(sid)
-        return slots
+            if not sid or sid in seen or sid in self.declined \
+                    or sid in self._clarify_asked:
+                continue
+            # an answered slot may be re-asked ONCE for clarification;
+            # an unanswered slot only if never asked
+            if sid not in self.answered and sid in self._asked_slots:
+                continue
+            seen.add(sid)
+            out.append((sid, d))
+        return out
 
     def _missing_slots(self) -> list[str]:
         """Unanswered slots: non-optional (capacity-blocking) first, then the
@@ -308,9 +396,36 @@ class InterviewEngine:
                 continue
             if any(self.ledger.latest(f) for f in slot.ledger_fields):
                 continue
+            # cash_sales is pointless when declared sales already match the
+            # observed UPI window within tolerance — nothing to explain.
+            if sid == "cash_sales" and not self._sales_gap_discrepancy() \
+                    and self.ledger.latest("monthly_sales_inr") is not None:
+                continue
             missing.append((slot.optional, sid))
         missing.sort(key=lambda t: (t[0], [s.slot_id for s in SLOTS].index(t[1])))
         return [sid for _, sid in missing]
+
+    def _clarify_text(self, slot: Slot, d: Any) -> str:
+        def inr(v):
+            return f"₹{int(v):,}" if isinstance(v, (int, float)) else str(v)
+        declared_f = next((self.ledger.latest(fn)
+                           for fn in slot.ledger_fields
+                           if self.ledger.latest(fn)), None)
+        declared_v = declared_f.value if declared_f else "?"
+        comp = getattr(d, "compared", {}) or {}
+        # pick the most informative evidence figure available
+        ev = (comp.get("upi_30d_monthly_inr") or comp.get("observed_range_inr")
+              or comp.get("invoice_outstanding_total_inr")
+              or comp.get("document_outstanding_inr"))
+        if isinstance(ev, list):
+            ev = f"₹{ev[0]:,}–₹{ev[1]:,}"
+        elif isinstance(ev, (int, float)):
+            ev = inr(ev)
+        else:
+            ev = "the documents"
+        return CLARIFY_TEMPLATES[self.lang].format(
+            evidence=ev, declared=inr(declared_v) if isinstance(
+                declared_v, (int, float)) else str(declared_v))
 
     def next_question(self) -> Optional[Question]:
         if self.done_reason:
@@ -321,27 +436,43 @@ class InterviewEngine:
         if asked >= self.max_questions:
             self.done_reason = "question_cap"
             return None
-        candidates = self._open_followups() + self._missing_slots()
-        # de-dup preserving order
-        seen, ordered = set(), []
-        for s in candidates:
-            if s not in seen:
-                seen.add(s)
-                ordered.append(s)
-        if not ordered:
+        followups = self._open_followups()
+        missing = self._missing_slots()
+        if followups:
+            sid, disc = followups[0]
+            slot = SLOT_BY_ID[sid]
+            already = sid in self.answered
+            if already:
+                # one-time clarification re-ask with new wording
+                self._clarify_asked.add(sid)
+                text = self._clarify_text(slot, disc)
+                self._current = Question(slot_id=sid, text=text,
+                                         seq=asked + 1, reason="clarify",
+                                         clarify=True, discrepancy=disc)
+                return self._current
+            text = slot.questions[self.lang]
+            if self.rephrase_fn is not None:
+                try:
+                    text = self.rephrase_fn(slot.ledger_fields[0], self.lang, text)
+                except Exception:
+                    pass
+            self._current = Question(slot_id=sid, text=text,
+                                     seq=asked + 1, reason="followup",
+                                     discrepancy=disc)
+            return self._current
+        if not missing:
             self.done_reason = "complete"
             return None
-        sid = ordered[0]
+        sid = missing[0]
         slot = SLOT_BY_ID[sid]
-        reason = "followup" if sid in self._open_followups() else "missing_slot"
         text = slot.questions[self.lang]
         if self.rephrase_fn is not None:
             try:
                 text = self.rephrase_fn(slot.ledger_fields[0], self.lang, text)
             except Exception:
-                pass  # rephrase is cosmetic; fall back to the template
+                pass
         self._current = Question(slot_id=sid, text=text,
-                                 seq=asked + 1, reason=reason)
+                                 seq=asked + 1, reason="missing_slot")
         return self._current
 
     # -- answering -----------------------------------------------------
@@ -359,20 +490,46 @@ class InterviewEngine:
                                   "parse": parsed["status"]}
 
         if parsed["status"] == "declined":
-            self.declined.add(q.slot_id)
-            self.answered[q.slot_id] = "declined"
-            self._record(q, text, "declined", parsed["note"])
-            result.update(status="declined", note=parsed["note"])
-        elif parsed["status"] == "ok" and parsed["value"] is not None:
-            fact = self._to_fact(slot, parsed["value"], parsed["note"])
-            if fact is None:
-                self._register_failure(q, result, "value failed fact validation")
+            if q.clarify:
+                # declining a clarification keeps the original answer
+                self._record(q, text, "declined", parsed["note"])
+                result.update(status="declined", note=parsed["note"])
             else:
-                self.ledger.add(fact)
-                self.answered[q.slot_id] = fact.id
-                self._record(q, text, "answered", parsed["note"], fact.id)
-                result.update(status="answered", fact_id=fact.id,
-                              value=parsed["value"])
+                self.declined.add(q.slot_id)
+                self.answered[q.slot_id] = "declined"
+                self._record(q, text, "declined", parsed["note"])
+                result.update(status="declined", note=parsed["note"])
+        elif parsed["status"] == "ok" and parsed["value"] is not None:
+            if q.clarify:
+                # clarification re-ask: the new answer supersedes the old fact
+                old_id = self.answered.get(q.slot_id)
+                fact = self._to_fact(slot, parsed["value"], parsed["note"])
+                if fact is not None and old_id and old_id != "declined":
+                    try:
+                        fact = self.ledger.supersede(
+                            old_id, value=parsed["value"],
+                            explanation=parsed["note"])
+                    except Exception:
+                        pass  # fall back to a plain new fact
+                if fact is None:
+                    self._register_failure(q, result, "value failed fact validation")
+                else:
+                    if fact.id not in {f.id for f in self.ledger.all()}:
+                        self.ledger.add(fact)
+                    self.answered[q.slot_id] = fact.id
+                    self._record(q, text, "answered", parsed["note"], fact.id)
+                    result.update(status="answered", fact_id=fact.id,
+                                  value=parsed["value"], clarified=True)
+            else:
+                fact = self._to_fact(slot, parsed["value"], parsed["note"])
+                if fact is None:
+                    self._register_failure(q, result, "value failed fact validation")
+                else:
+                    self.ledger.add(fact)
+                    self.answered[q.slot_id] = fact.id
+                    self._record(q, text, "answered", parsed["note"], fact.id)
+                    result.update(status="answered", fact_id=fact.id,
+                                  value=parsed["value"])
         else:
             self._register_failure(q, result, parsed["note"])
 

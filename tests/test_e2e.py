@@ -129,9 +129,35 @@ def test_full_journey_demo01(tmp_path):
     store.save_facts(case_id, ledger.all())   # includes derived estimates
     ledger2 = store.load_ledger(case_id, "DEMO01")
     assert len(ledger2.all()) == len(ledger.all())
-    eng2 = InterviewEngine(ledger2, "kn")
-    replayed = _run_interview(eng2)   # no answers needed; all slots resolved
-    assert eng2.next_question() is None or eng2.done_reason == "complete"
+    # restored engine derives state from ledger + persisted turns: it must
+    # not re-ask answered/declined slots; only one-time clarifications for
+    # still-open discrepancies may remain.
+    eng2 = InterviewEngine(ledger2, "kn", turns=store.turns(case_id))
+    clarifies = 0
+    for _ in range(40):
+        q = eng2.next_question()
+        if q is None:
+            break
+        assert q.slot_id not in {"monthly_sales", "inventory_purchases",
+                                 "rent", "wages", "utilities",
+                                 "loan_purpose", "requested_amount"}, \
+            f"restored engine re-asked {q.slot_id}"
+        clarifies += q.clarify
+        res = eng2.answer(DEMO_ANSWERS.get(q.slot_id, "don't know"))
+        if res.get("clarified"):
+            pass  # superseding clarification answer recorded
+    assert eng2.done_reason == "complete", eng2.done_reason
+    assert clarifies <= 4          # bounded one-time re-asks only
+    # every clarification superseded rather than duplicated
+    superseded = [f for f in ledger2.all(include_superseded=True)
+                  if f.supersedes]
+    assert superseded
+    # and no answered slot was re-asked as a fresh question
+    fresh_reasks = [h["slot"] for h in eng2.history
+                    if h.get("reason") == "missing_slot"
+                    and h["slot"] in {t["slot"] for t in store.turns(case_id)
+                                      if t["status"] == "answered"}]
+    assert not fresh_reasks
 
     memos = store.memos(case_id)
     assert [m["version"] for m in memos] == ["before", "after"]

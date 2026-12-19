@@ -79,10 +79,12 @@ def test_lakh_and_thousand_parsing():
 def test_dont_know_recorded_and_not_reasked():
     eng = InterviewEngine(_ledger(), "en")
     asked = _answer_all_but(eng)
-    assert "cash_sales" not in eng.answered or True
-    # every asked slot appears once in history
-    slots_asked = [h["slot"] for h in eng.history]
-    assert len(slots_asked) == len(set(slots_asked))
+    # every NON-clarify asked slot appears once in history; a slot may appear
+    # a second time only as a one-time clarification re-ask (reason=clarify)
+    first_asks = [h["slot"] for h in eng.history if h.get("reason") != "clarify"]
+    assert len(first_asks) == len(set(first_asks))
+    clarifies = [h["slot"] for h in eng.history if h.get("reason") == "clarify"]
+    assert len(clarifies) == len(set(clarifies))   # at most one per slot
     declined = [h["slot"] for h in eng.history if h["status"] == "declined"]
     assert "other_digital" in declined
     # declined slots are never re-asked even though unanswered
@@ -199,3 +201,109 @@ def test_state_dict_roundtrip_info():
     assert st["lang"] == "hi"
     assert st["answered"]["monthly_sales"]
     assert st["history"]
+
+
+# ------------------------------------------------------- D7 regressions
+
+def test_engine_derives_answered_state_from_ledger():
+    """A slot whose fact exists in the ledger is never re-asked, even with
+    no interview history."""
+    led = _ledger()
+    led.add_fact(field="monthly_sales_inr", value=95000,
+                 source_type="interview", verification_status="merchant_declared")
+    led.add_fact(field="rent_inr", value=10000,
+                 source_type="interview", verification_status="merchant_declared")
+    eng = InterviewEngine(led, "en")
+    assert eng.answered["monthly_sales"]
+    assert eng.answered["rent"]
+    seen = []
+    while True:
+        q = eng.next_question()
+        if q is None:
+            break
+        seen.append(q.slot_id)
+        eng.answer("don't know")
+    assert "monthly_sales" not in seen and "rent" not in seen
+
+
+def test_restored_engine_never_reasks_answered_or_declined():
+    led = _ledger()
+    eng = InterviewEngine(led, "en")
+    eng.next_question()
+    r1 = eng.answer("200000")                       # monthly_sales
+    q2 = eng.next_question()
+    r2 = eng.answer("don't know")                   # cash_sales declined
+    turns = [
+        {"seq": 1, "slot": "monthly_sales", "status": "answered",
+         "fact_id": r1["fact_id"], "question": "q1", "answer_text": "200000"},
+        {"seq": 2, "slot": "cash_sales", "status": "declined",
+         "question": "q2", "answer_text": "don't know"},
+    ]
+    eng2 = InterviewEngine(led, "en", turns=turns)
+    assert eng2.answered["monthly_sales"] == r1["fact_id"]
+    assert eng2.answered["cash_sales"] == "declined"
+    assert "cash_sales" in eng2.declined
+    seen = []
+    while True:
+        q = eng2.next_question()
+        if q is None:
+            break
+        seen.append(q.slot_id)
+        eng2.answer("don't know")
+    # neither slot was re-asked as a fresh question; cash_sales may only
+    # appear as a one-time clarification (reason=clarify)
+    fresh = [h["slot"] for h in eng2.history if h.get("reason") == "missing_slot"]
+    assert "monthly_sales" not in fresh
+    assert "cash_sales" not in fresh
+
+
+def test_answered_slot_reasked_once_for_clarification_and_supersedes():
+    """An open discrepancy may re-ask an answered slot ONCE with new
+    wording; the new answer supersedes the old fact, never duplicates."""
+    led = _ledger()   # UPI ~₹90k/month
+    f_sales = led.add_fact(field="monthly_sales_inr", value=200_000,
+                           source_type="interview",
+                           verification_status="merchant_declared")
+    f_cash = led.add_fact(field="cash_sales_inr", value=90_000,
+                          source_type="interview",
+                          verification_status="merchant_declared")
+    eng = InterviewEngine(led, "en")
+    q = eng.next_question()
+    assert q.slot_id == "cash_sales"
+    assert q.reason == "clarify" and q.clarify
+    assert "records show" in q.text.lower()     # new wording, not the template
+    res = eng.answer("100000")
+    assert res["status"] == "answered" and res.get("clarified")
+    new_fact = led.get(res["fact_id"])
+    assert new_fact.value == 100_000
+    assert new_fact.supersedes == f_cash.id
+    assert led.get(f_cash.id) is None            # old fact superseded
+    assert led.latest("cash_sales_inr").value == 100_000
+    # the slot is never clarified a second time
+    clarifies = 0
+    while True:
+        qq = eng.next_question()
+        if qq is None:
+            break
+        if qq.clarify and qq.slot_id == "cash_sales":
+            clarifies += 1
+        eng.answer("don't know")
+    assert clarifies == 0
+
+
+def test_cash_sales_skipped_when_declared_sales_within_tolerance():
+    """When declared sales match observed UPI within tolerance there is no
+    gap to explain, so the cash-sales question is skipped entirely."""
+    led = _ledger()   # ~₹90k/month observed
+    led.add_fact(field="monthly_sales_inr", value=95_000,
+                 source_type="interview", verification_status="merchant_declared")
+    eng = InterviewEngine(led, "en")
+    seen = []
+    while True:
+        q = eng.next_question()
+        if q is None:
+            break
+        seen.append(q.slot_id)
+        eng.answer("don't know")
+    assert "cash_sales" not in seen
+    assert eng.done_reason == "complete"

@@ -48,20 +48,9 @@ def _engine(store: CaseStore, merchant: dict, case_id: str, lang: str):
     if not ledger.all():
         load_merchant_facts(ledger, merchant)
         store.save_facts(case_id, ledger.all())
-    eng = InterviewEngine(ledger, lang)
-    # replay answered slots so the selector resumes where it left off
-    for t in store.turns(case_id):
-        if t["status"] == "answered" and t.get("fact_id"):
-            slot = t["slot"]
-            eng.answered[slot] = t["fact_id"]
-            eng._asked_slots.append(slot)
-        elif t["status"] == "declined":
-            eng.declined.add(t["slot"])
-            eng.answered[t["slot"]] = "declined"
-            eng._asked_slots.append(t["slot"])
-        elif t["status"] in ("extract_failed", "handoff"):
-            eng._asked_slots.append(t["slot"])
-            eng.extract_failures[t["slot"]] = eng.extract_failures.get(t["slot"], 0) + 1
+    # The engine derives answered/declined state from the ledger facts and
+    # the persisted turns itself — a restored engine never re-asks.
+    eng = InterviewEngine(ledger, lang, turns=store.turns(case_id))
     st.session_state[key] = eng
     return eng
 
