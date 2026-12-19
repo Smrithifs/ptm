@@ -133,113 +133,234 @@ FIELD_TO_SLOT.update({
 })
 
 # Phrases that mean "I don't know / not sure" — valid answers, recorded once.
+# NOTE: 'ella' was removed — it is an ambiguous substring, not a phrase.
+# All matching is whole-phrase (word boundaries), never substring.
 DONKEY_PHRASES = {
     "en": {"don't know", "dont know", "do not know", "not sure", "no idea",
-           "can't say", "cannot say", "don't remember", "not sure"},
+           "can't say", "cannot say", "don't remember", "no idea"},
     "hi": {"pata nahi", "nahi pata", "pata nahin", "sure nahi", "nahin pata",
-           "en jaanna nahin"},
-    "kn": {"gottilla", "tiledilla", "telli", "saarilla", "ella"},
+           "en jaanna nahin", "पता नहीं", "नहीं पता", "पता नही"},
+    "kn": {"gottilla", "tiledilla", "telli", "saarilla", "gotilla",
+           "ಗೊತ್ತಿಲ್ಲ", "ತಿಳಿದಿಲ್ಲ"},
 }
 NO_CREDIT_PHRASES = {
     "en": {"no", "no credit", "none", "nahi", "nahin"},
-    "hi": {"nahi", "nahin", "no", "nahi dete"},
-    "kn": {"illa", "barle", "illa baruttare"},
+    "hi": {"nahi", "nahin", "no", "nahi dete", "नहीं", "नही"},
+    "kn": {"illa", "barle", "illa baruttare", "ಇಲ್ಲ"},
 }
 
-NUM_RE = re.compile(r"(\d[\d,]*(?:\.\d+)?)")
+# Yes/no for the confirm-before-save step.
+AFFIRM_PHRASES = {
+    "en": {"yes", "yeah", "yep", "correct", "right", "sure", "haan", "han",
+           "ji", "exactly"},
+    "hi": {"haan", "han", "ji", "sahi", "हां", "हाँ", "जी", "सही"},
+    "kn": {"sari", "haudu", "ಹೌದು", "ಸರಿ", "ಹೌದು"},
+}
+NEGATE_PHRASES = {
+    "en": {"no", "nope", "wrong", "incorrect", "nahi", "nahin"},
+    "hi": {"nahi", "nahin", "galat", "नहीं", "नही", "गलत"},
+    "kn": {"illa", "incorrect", "ಇಲ್ಲ", "ತಪ್ಪು"},
+}
+
+CONFIRM_TEMPLATES = {
+    "en": "You said {amount}, correct? (answer yes/no, or type the right amount)",
+    "hi": "आपने {amount} कहा, क्या यह सही है? (हाँ/नहीं कहें, या सही रकम लिखें)",
+    # kn falls back to English until D11 native-review pass (see TODO-kn note)
+    "kn": "You said {amount}, correct? (answer yes/no, or type the right amount)",
+}
+
+# ------------------------------------------------------- number parsing
+
+# Number words: English + Hindi (romanized + Devanagari) + Kannada
+# (romanized + script). hi/kn entries need native-speaker review (see docs).
 WORD_NUM = {"one": 1, "two": 2, "three": 3, "four": 4, "five": 5, "six": 6,
             "seven": 7, "eight": 8, "nine": 9, "ten": 10, "eleven": 11,
             "twelve": 12, "thirteen": 13, "fourteen": 14, "fifteen": 15,
             "sixteen": 16, "seventeen": 17, "eighteen": 18, "nineteen": 19,
             "twenty": 20, "thirty": 30, "forty": 40, "fifty": 50,
             "sixty": 60, "seventy": 70, "eighty": 80, "ninety": 90}
-UNIT_WORDS = {
-    "lakh": 100_000, "lakhs": 100_000, "lac": 100_000,
-    "thousand": 1_000, "thousands": 1_000, "hazaar": 1_000, "hazars": 1_000,
-    "saavira": 100_000, "k": 1_000,
+WORD_NUM_HI = {  # romanized Hindi + Devanagari
+    "ek": 1, "do": 2, "teen": 3, "char": 4, "chaar": 4, "paanch": 5,
+    "panch": 5, "chhe": 6, "che": 6, "saat": 7, "aath": 8, "nau": 9,
+    "das": 10, "gyarah": 11, "barah": 12, "terah": 13, "chaudah": 14,
+    "pandrah": 15, "solah": 16, "satrah": 17, "atharah": 18, "bees": 20,
+    "tees": 30, "chaalis": 40, "pachaas": 50, "sattar": 70, "assi": 80,
+    "nabbe": 90,
+    "एक": 1, "दो": 2, "तीन": 3, "चार": 4, "पांच": 5, "पाँच": 5,
+    "छह": 6, "सात": 7, "आठ": 8, "नौ": 9, "दस": 10,
+    "बीस": 20, "तीस": 30, "चालीस": 40, "पचास": 50, "साठ": 60,
+    "सत्तर": 70, "अस्सी": 80, "नब्बे": 90,
+}
+WORD_NUM_KN = {  # romanized Kannada + script (native review pending)
+    "ondu": 1, "eradu": 2, "mooru": 3, "naalku": 4, "aidu": 5, "aaru": 6,
+    "elu": 7, "entu": 8, "omtu": 9, "hattu": 10,
+    "ಒಂದು": 1, "ಎರಡು": 2, "ಮೂರು": 3, "ನಾಲ್ಕು": 4, "ಐದು": 5, "ಆರು": 6,
+    "ಏಳು": 7, "ಎಂಟು": 8, "ಒಂಬತ್ತು": 9, "ಹತ್ತು": 10,
+}
+NUM_WORDS = {**WORD_NUM, **WORD_NUM_HI, **WORD_NUM_KN}
+
+SCALE_WORDS = {
+    "lakh": 100_000, "lakhs": 100_000, "lac": 100_000, "laksha": 100_000,
+    "thousand": 1_000, "thousands": 1_000,
+    "hazaar": 1_000, "hazar": 1_000, "hazars": 1_000, "k": 1_000,
+    "savira": 1_000, "savra": 1_000, "saavira": 100_000,
+    "hundred": 100, "sau": 100, "nooru": 100,
+    "लाख": 100_000, "हज़ार": 1_000, "हजार": 1_000, "सौ": 100,
+    "ಲಕ್ಷ": 100_000, "ನೂರು": 100,
 }
 
+_DEV_DIGITS = str.maketrans("०१२३४५६७८९", "0123456789")
+# letter tokens may contain combining marks (Devanagari vowel signs, nukta)
+# so conjuncts like 'पचास' stay one token
+_TOKEN_RE = re.compile(
+    r"\d[\d,]*(?:\.\d+)?|[^\W\d_](?:[^\W\d_]|[\u0300-\u036f]|"
+    r"[\u0900-\u097f]|[\u0c80-\u0cff])*", re.UNICODE)
+_NUM_TOKEN_RE = re.compile(r"\d[\d,]*(?:\.\d+)?$")
 
-def _words_to_number(text: str) -> Optional[float]:
-    """Parse spoken-style amounts like 'one lakh fifty thousand' or
-    'twenty five thousand'. Returns None when no number words are found."""
-    tokens = re.findall(r"[a-z]+", text.lower())
-    total, current, seen = 0, 0, False
-    for w in tokens:
-        if w in WORD_NUM:
-            current += WORD_NUM[w]
-            seen = True
-        elif w == "hundred":
-            current = (current or 1) * 100
-            seen = True
-        elif w in ("thousand", "hazaar", "hazars"):
-            total += (current or 1) * 1_000
-            current, seen = 0, True
-        elif w in ("lakh", "lakhs", "lac", "saavira"):
-            total += (current or 1) * 100_000
-            current, seen = 0, True
-    if not seen:
-        return None
-    return float(total + current)
-
-
-# ------------------------------------------------------------ extraction
 
 def _normalize_text(text: str) -> str:
     return re.sub(r"\s+", " ", text.strip().lower())
 
 
+def _phrase_match(text: str, phrases: set) -> bool:
+    """Whole-phrase match: the phrase must appear bounded by non-alphanumerics,
+    never as a substring of a longer word."""
+    for p in phrases:
+        if re.search(r"(?<![\w])" + re.escape(p) + r"(?![\w])", text):
+            return True
+    return False
+
+
 def is_dont_know(text: str, lang: str) -> bool:
     t = _normalize_text(text)
     phrases = DONKEY_PHRASES.get(lang, set()) | DONKEY_PHRASES["en"]
-    return any(p in t for p in phrases)
+    return _phrase_match(t, phrases)
 
 
-def _parse_number(text: str) -> Optional[float]:
-    cleaned = text.replace("₹", "").replace("rs", "").replace("rupees", "")
-    m = NUM_RE.search(cleaned)
-    if m:
-        try:
-            return float(m.group(1).replace(",", ""))
-        except ValueError:
-            pass
-    return _words_to_number(cleaned)
+def _tokens(text: str) -> list:
+    """Tokenize into ('num', value) / ('scale', scale) / None separators."""
+    t = _normalize_text(text).translate(_DEV_DIGITS)
+    out = []
+    for tok in _TOKEN_RE.findall(t):
+        if _NUM_TOKEN_RE.fullmatch(tok):
+            try:
+                out.append(("num", float(tok.replace(",", ""))))
+            except ValueError:
+                out.append(None)
+        elif tok in NUM_WORDS:
+            out.append(("num", float(NUM_WORDS[tok])))
+        elif tok in SCALE_WORDS:
+            out.append(("scale", float(SCALE_WORDS[tok])))
+        else:
+            out.append(None)
+    return out
+
+
+def _eval_amount_run(run: list) -> tuple[float, bool]:
+    """Evaluate one run of num/scale tokens -> (value, ambiguous).
+
+    Grammar: [num] [scale] repeated (compound: '2 lakh 90 thousand' =
+    290000); adjacent small number-words add ('twenty five' = 25);
+    two adjacent numbers >= 100 are AMBIGUOUS, never summed."""
+    total, cur, i, ambiguous = 0.0, 0.0, 0, False
+    while i < len(run):
+        kind, v = run[i]
+        if kind == "num":
+            if i + 1 < len(run) and run[i + 1][0] == "num":
+                v2 = run[i + 1][1]
+                if v < 100 and v2 < 100:
+                    cur += v + v2
+                    i += 2
+                    continue
+                ambiguous = True
+                i += 1
+                continue
+            cur += v
+            i += 1
+        else:  # scale
+            if v >= 1000:
+                total += (cur or 1) * v
+                cur = 0.0
+            else:  # hundred-style scale
+                cur = (cur or 1) * v
+            i += 1
+    return total + cur, ambiguous
+
+
+def _extract_amounts(text: str) -> dict[str, Any]:
+    """Extract money amounts. Returns {status, value, needs_confirm}.
+
+    status: ok | ambiguous | unparseable.
+    Compound amounts ('2 lakh 90 thousand') and number-words are parsed;
+    multiple separate amounts or adjacent large numbers are REJECTED as
+    ambiguous rather than guessed. needs_confirm is True whenever the parse
+    relied on words/units rather than a single plain digit string."""
+    tokens = _tokens(text)
+    runs: list[list] = []
+    cur_run: list = []
+    for t in tokens:
+        if t is not None:
+            cur_run.append(t)
+        elif cur_run:
+            runs.append(cur_run)
+            cur_run = []
+    if cur_run:
+        runs.append(cur_run)
+    values = []
+    for run in runs:
+        val, amb = _eval_amount_run(run)
+        if amb:
+            return {"status": "ambiguous", "value": None,
+                    "note": "answer contains ambiguous multiple numbers"}
+        values.append(val)
+    if not values:
+        return {"status": "unparseable", "value": None,
+                "note": "no number found in answer"}
+    if len(values) > 1:
+        return {"status": "ambiguous", "value": None,
+                "note": ("answer contains multiple separate amounts "
+                         f"({', '.join(f'₹{int(v):,}' for v in values)}); "
+                         "please give one figure")}
+    # needs_confirm unless the answer was a single plain digit string
+    # (optionally with ₹/commas/currency words) — words and compounds are
+    # confirmed first.
+    cleaned = re.sub(r"(rupees?|rs\.?|inr|₹)", " ",
+                     _normalize_text(text))
+    plain_digits = bool(re.fullmatch(r"[\d\s,.]+", cleaned)) \
+        and any(c.isdigit() for c in cleaned)
+    return {"status": "ok", "value": values[0],
+            "needs_confirm": not plain_digits}
 
 
 def parse_slot_value(slot: Slot, text: str, lang: str = "en") -> dict[str, Any]:
-    """Deterministic answer -> value. Returns {status, value, note}.
-    status: ok | declined | no_credit | unparseable."""
+    """Deterministic answer -> value. Returns {status, value, note,
+    needs_confirm}. status: ok | declined | unparseable | ambiguous."""
     t = _normalize_text(text)
     if is_dont_know(text, lang):
         return {"status": "declined", "value": None, "note": "merchant said 'don't know'"}
-    if slot.slot_id == "supplier_credit_days" and t in NO_CREDIT_PHRASES.get(lang, set()):
+    if slot.slot_id == "supplier_credit_days" and _phrase_match(
+            t, NO_CREDIT_PHRASES.get(lang, set()) | NO_CREDIT_PHRASES["en"]):
         return {"status": "ok", "value": 0, "note": "merchant said no supplier credit"}
     if slot.kind == "text":
         cleaned = text.strip()
         return {"status": "ok", "value": cleaned[:200] if cleaned else None,
                 "note": "free text"}
-    num = _parse_number(text)
-    if num is None:
-        return {"status": "unparseable", "value": None,
-                "note": "no number found in answer"}
+    amt = _extract_amounts(text)
+    if amt["status"] != "ok":
+        return {"status": amt["status"], "value": None, "note": amt["note"]}
+    num = amt["value"]
     if slot.kind == "days":
         value = int(round(num))
         if value < 0 or value > 365:
             return {"status": "unparseable", "value": None,
                     "note": "days out of sane range"}
-        return {"status": "ok", "value": value, "note": "parsed days"}
-    # money: apply lakh/thousand unit words only to digit answers —
-    # word-parsed amounts already include their units.
-    multiplier = 1
-    if NUM_RE.search(text):
-        for word, mult in UNIT_WORDS.items():
-            if re.search(rf"\b{word}\b", t):
-                multiplier = mult
-                break
-    value = int(round(num * multiplier))
+        return {"status": "ok", "value": value, "note": "parsed days",
+                "needs_confirm": amt.get("needs_confirm", False)}
+    value = int(round(num))
     if value < 0:
         return {"status": "unparseable", "value": None, "note": "negative amount"}
-    return {"status": "ok", "value": value, "note": f"parsed ₹{value:,}"}
+    return {"status": "ok", "value": value, "note": f"parsed ₹{value:,}",
+            "needs_confirm": amt.get("needs_confirm", False)}
 
 
 def transcribe(audio_bytes: bytes, lang: str) -> str:
@@ -302,6 +423,7 @@ class InterviewEngine:
         self._current: Optional[Question] = None
         self._asked_slots: list[str] = []
         self._clarify_asked: set[str] = set()    # slots already re-asked once
+        self._pending_confirm: Optional[dict] = None  # confirm-before-save
         self.done_reason: Optional[str] = None
         self.handoff_notes: list[str] = []
         self._derive_state(turns or [])
@@ -477,6 +599,36 @@ class InterviewEngine:
 
     # -- answering -----------------------------------------------------
 
+    def _commit_answer(self, q: Question, slot: Slot, value: Any,
+                       note: str) -> tuple[Optional[Fact], bool]:
+        """Write the parsed value to the ledger. Returns (fact, clarified).
+        A clarification re-ask supersedes the previous fact for the slot."""
+        fact = self._to_fact(slot, value, note)
+        if fact is None:
+            return None, False
+        if q.clarify:
+            old_id = self.answered.get(q.slot_id)
+            if old_id and old_id != "declined":
+                try:
+                    return self.ledger.supersede(
+                        old_id, value=value, explanation=note), True
+                except Exception:
+                    pass  # fall back to a plain new fact
+        self.ledger.add(fact)
+        return fact, False
+
+    def _finish(self, q: Question, result: dict) -> dict:
+        """Shared tail: re-run reconciliation, advance to next question."""
+        self.report = run_reconciliation(self.ledger)
+        self._asked_slots.append(q.slot_id)
+        self._current = None
+        nxt = self.next_question()
+        result["next_question"] = (None if nxt is None else
+                                   {"slot": nxt.slot_id, "text": nxt.text,
+                                    "seq": nxt.seq, "reason": nxt.reason})
+        result["done_reason"] = self.done_reason
+        return result
+
     def answer(self, text: str) -> dict[str, Any]:
         """Answer the current question. Returns what happened + next question."""
         if self._current is None:
@@ -485,9 +637,41 @@ class InterviewEngine:
                 return {"status": "done", "reason": self.done_reason}
         q = self._current
         slot = SLOT_BY_ID[q.slot_id]
+        result: dict[str, Any] = {"slot": q.slot_id, "seq": q.seq}
+
+        # --- confirm-before-save for uncertain parses -------------------
+        if self._pending_confirm is not None:
+            p = self._pending_confirm
+            t = _normalize_text(text)
+            affirm = AFFIRM_PHRASES.get(self.lang, set()) | AFFIRM_PHRASES["en"]
+            negate = NEGATE_PHRASES.get(self.lang, set()) | NEGATE_PHRASES["en"]
+            if _phrase_match(t, affirm):
+                self._pending_confirm = None
+                fact, clarified = self._commit_answer(q, slot, p["value"],
+                                                      p["note"])
+                if fact is None:
+                    self._register_failure(q, result,
+                                           "confirmed value failed fact validation")
+                    return self._finish(q, result)
+                self._record(q, text, "answered",
+                             "merchant confirmed parsed value", fact.id)
+                self.answered[q.slot_id] = fact.id
+                result.update(status="answered", fact_id=fact.id,
+                              value=p["value"], confirmed=True,
+                              clarified=clarified or None)
+                return self._finish(q, result)
+            if _phrase_match(t, negate):
+                self._pending_confirm = None
+                self._record(q, text, "confirm_denied",
+                             "merchant rejected the parsed value")
+                result.update(status="confirm_denied",
+                              note="rejected parsed value; the question is asked again")
+                return self._finish(q, result)
+            # anything else: fall through and treat as a fresh answer
+            self._pending_confirm = None
+
         parsed = parse_slot_value(slot, text, self.lang)
-        result: dict[str, Any] = {"slot": q.slot_id, "seq": q.seq,
-                                  "parse": parsed["status"]}
+        result["parse"] = parsed["status"]
 
         if parsed["status"] == "declined":
             if q.clarify:
@@ -500,49 +684,39 @@ class InterviewEngine:
                 self._record(q, text, "declined", parsed["note"])
                 result.update(status="declined", note=parsed["note"])
         elif parsed["status"] == "ok" and parsed["value"] is not None:
-            if q.clarify:
-                # clarification re-ask: the new answer supersedes the old fact
-                old_id = self.answered.get(q.slot_id)
-                fact = self._to_fact(slot, parsed["value"], parsed["note"])
-                if fact is not None and old_id and old_id != "declined":
-                    try:
-                        fact = self.ledger.supersede(
-                            old_id, value=parsed["value"],
-                            explanation=parsed["note"])
-                    except Exception:
-                        pass  # fall back to a plain new fact
-                if fact is None:
-                    self._register_failure(q, result, "value failed fact validation")
-                else:
-                    if fact.id not in {f.id for f in self.ledger.all()}:
-                        self.ledger.add(fact)
-                    self.answered[q.slot_id] = fact.id
-                    self._record(q, text, "answered", parsed["note"], fact.id)
-                    result.update(status="answered", fact_id=fact.id,
-                                  value=parsed["value"], clarified=True)
+            if parsed.get("needs_confirm") and not q.reason == "confirm":
+                # uncertain parse (words/compound): confirm before saving
+                self._pending_confirm = {"slot_id": q.slot_id,
+                                         "value": parsed["value"],
+                                         "note": parsed["note"],
+                                         "clarify": q.clarify}
+                self._record(q, text, "confirm_pending", parsed["note"])
+                self._current = Question(
+                    slot_id=q.slot_id,
+                    text=CONFIRM_TEMPLATES[self.lang].format(
+                        amount=f"₹{int(parsed['value']):,}"),
+                    seq=len(self._asked_slots) + 1, reason="confirm",
+                    clarify=q.clarify)
+                result.update(status="confirm", value=parsed["value"],
+                              note="please confirm the parsed amount")
+                result["next_question"] = {
+                    "slot": self._current.slot_id, "text": self._current.text,
+                    "seq": self._current.seq, "reason": "confirm"}
+                return result
+            fact, clarified = self._commit_answer(q, slot, parsed["value"],
+                                                  parsed["note"])
+            if fact is None:
+                self._register_failure(q, result,
+                                       "value failed fact validation")
             else:
-                fact = self._to_fact(slot, parsed["value"], parsed["note"])
-                if fact is None:
-                    self._register_failure(q, result, "value failed fact validation")
-                else:
-                    self.ledger.add(fact)
-                    self.answered[q.slot_id] = fact.id
-                    self._record(q, text, "answered", parsed["note"], fact.id)
-                    result.update(status="answered", fact_id=fact.id,
-                                  value=parsed["value"])
+                self.answered[q.slot_id] = fact.id
+                self._record(q, text, "answered", parsed["note"], fact.id)
+                result.update(status="answered", fact_id=fact.id,
+                              value=parsed["value"],
+                              clarified=clarified or None)
         else:
-            self._register_failure(q, result, parsed["note"])
-
-        # reconciliation re-runs after every accepted answer
-        self.report = run_reconciliation(self.ledger)
-        self._asked_slots.append(q.slot_id)
-        self._current = None
-        nxt = self.next_question()
-        result["next_question"] = (None if nxt is None else
-                                   {"slot": nxt.slot_id, "text": nxt.text,
-                                    "seq": nxt.seq, "reason": nxt.reason})
-        result["done_reason"] = self.done_reason
-        return result
+            self._register_failure(q, result, parsed.get("note", ""))
+        return self._finish(q, result)
 
     def _to_fact(self, slot: Slot, value: Any, note: str) -> Optional[Fact]:
         field_name = slot.ledger_fields[0]
@@ -580,14 +754,6 @@ class InterviewEngine:
         else:
             result["status"] = "extract_failed"
             result["note"] = note
-        # NOTE: _asked_slots is appended by answer() for every outcome.
-        self._current = None
-        self.report = run_reconciliation(self.ledger)
-        nxt = self.next_question()
-        result["next_question"] = (None if nxt is None else
-                                   {"slot": nxt.slot_id, "text": nxt.text,
-                                    "seq": nxt.seq, "reason": nxt.reason})
-        result["done_reason"] = self.done_reason
 
     # -- introspection -------------------------------------------------
 

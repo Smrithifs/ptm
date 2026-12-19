@@ -56,8 +56,12 @@ def test_first_question_is_monthly_sales():
 def test_answer_creates_merchant_declared_fact():
     eng = InterviewEngine(_ledger(), "en")
     eng.next_question()
+    # word-amounts are uncertain parses -> confirm-before-save first
     res = eng.answer("one lakh fifty thousand")
-    assert res["status"] == "answered"
+    assert res["status"] == "confirm" and res["value"] == 150_000
+    assert eng.ledger.query(field="monthly_sales_inr") == []   # not saved yet
+    res = eng.answer("yes")
+    assert res["status"] == "answered" and res.get("confirmed")
     fact = eng.ledger.get(res["fact_id"])
     assert fact.field == "monthly_sales_inr"
     assert fact.value == 150_000          # "lakh" = 100,000
@@ -74,6 +78,57 @@ def test_lakh_and_thousand_parsing():
     assert parse_slot_value(slot, "50 thousand")["value"] == 50_000
     assert parse_slot_value(slot, "₹45,000")["value"] == 45_000
     assert parse_slot_value(slot, "no idea")["status"] == "declined"
+
+
+# ------------------------------------------------------- D8 parser tests
+
+def test_compound_amounts_parse():
+    slot = SLOT_BY_ID["monthly_sales"]
+    r = parse_slot_value(slot, "2 lakh 90 thousand")
+    assert r["status"] == "ok" and r["value"] == 290_000
+    assert r["needs_confirm"] is True
+    r = parse_slot_value(slot, "one lakh fifty thousand")
+    assert r["value"] == 150_000
+    r = parse_slot_value(slot, "₹1,50,000")
+    assert r["value"] == 150_000 and r["needs_confirm"] is False  # plain digits
+
+
+def test_ambiguous_multi_number_rejected():
+    slot = SLOT_BY_ID["monthly_sales"]
+    for text in ("50000 60000", "200000 or 300000", "sales 50000 cost 20000"):
+        r = parse_slot_value(slot, text)
+        assert r["status"] == "ambiguous", f"{text!r} should be ambiguous"
+
+
+def test_hindi_kannada_number_words():
+    slot = SLOT_BY_ID["monthly_sales"]
+    assert parse_slot_value(slot, "do lakh nabbe hazaar")["value"] == 290_000
+    assert parse_slot_value(slot, "पचास हज़ार")["value"] == 50_000
+    # ondu=1 lakh + aidu=5 savira(1000) = 105000
+    assert parse_slot_value(slot, "ondu lakh aidu savira")["value"] == 105_000
+
+
+def test_dont_know_whole_phrase_not_substring():
+    # 'ella' must not trigger don't-know; phrases match on word boundaries
+    assert is_dont_know("I sell 50000", "kn") is False
+    assert is_dont_know(" ella ", "kn") is False          # removed phrase
+    assert is_dont_know("naan gottilla", "kn") is True
+    assert is_dont_know(" mujhe pata nahi ", "hi") is True
+    assert is_dont_know("not sure about it", "en") is True
+
+
+def test_confirm_denied_reasks_question():
+    eng = InterviewEngine(_ledger(), "en")
+    eng.next_question()
+    res = eng.answer("do lakh")               # -> confirm
+    assert res["status"] == "confirm"
+    res = eng.answer("no")                    # merchant rejects
+    assert res["status"] == "confirm_denied"
+    assert eng.ledger.query(field="monthly_sales_inr") == []
+    q = eng.next_question()
+    assert q.slot_id == "monthly_sales"       # asked again
+    res = eng.answer("100000")                # plain digits: no confirm
+    assert res["status"] == "answered"
 
 
 def test_dont_know_recorded_and_not_reasked():
@@ -196,7 +251,8 @@ def test_reconciliation_reruns_after_answer():
 def test_state_dict_roundtrip_info():
     eng = InterviewEngine(_ledger(), "hi")
     eng.next_question()
-    eng.answer("2 lakh")
+    eng.answer("do lakh")          # -> confirm
+    eng.answer("haan")             # confirm -> fact saved
     st = eng.state_dict()
     assert st["lang"] == "hi"
     assert st["answered"]["monthly_sales"]
