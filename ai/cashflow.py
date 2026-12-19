@@ -6,9 +6,11 @@ ids it came from. No double counting: inventory purchases and repayment of
 earlier supplier credit are separate events; purchases are not consumption.
 
 Scenario definitions (all labelled, configurable):
-  conservative: verified UPI revenue + only the khata-corroborated part of
-                declared cash. Unverified self-reported cash is excluded.
-  base:         UPI + declared cash net of a configurable haircut.
+  conservative: verified UPI revenue ONLY. No declared or document-estimated
+                cash is counted — the strictest evidence floor.
+  base:         UPI + khata/document-supported cash (a labelled derived
+                estimate) + uncorroborated declared cash net of a configurable
+                haircut.
   upside:       UPI + full declared cash + other digital revenue.
 """
 from __future__ import annotations
@@ -264,11 +266,14 @@ def scenario_flows(comps: list[Component], ledger: EvidenceLedger,
                          "produced. Missing evidence is not weak finances."),
                 "scenarios": {}}
 
-    cash_uncorroborated = max(0, (cash_decl or 0) - (cash_corr or 0))
-    conservative_cash = min(cash_corr or 0, cash_decl or 0)
-    conservative_rev = (upi or 0) + conservative_cash
-    base_rev = (upi or 0) + ((cash_decl or 0) * (1 - cfg.cash_haircut_pct / 100)
-                             if cash_decl else 0)
+    # Document-supported cash: the khata-derived monthly estimate capped at
+    # the declared cash figure. It is a labelled derived estimate — supported
+    # by documents, never platform-verified.
+    doc_supported = cash_corr or 0
+    uncorroborated = max(0, (cash_decl or 0) - doc_supported)
+    conservative_rev = upi or 0                     # verified UPI only
+    base_rev = ((upi or 0) + doc_supported
+                + uncorroborated * (1 - cfg.cash_haircut_pct / 100))
     upside_rev = (upi or 0) + (cash_decl or 0) + (other_dig or 0)
 
     def fcf(rev):
@@ -280,29 +285,38 @@ def scenario_flows(comps: list[Component], ledger: EvidenceLedger,
     scenarios = {
         "conservative": {
             "revenue_inr": conservative_rev,
-            "cash_included_inr": conservative_cash,
-            "cash_basis": "khata-corroborated only; unverified declared cash excluded",
+            "cash_included_inr": 0,
+            "document_supported_cash_inr": 0,
+            "cash_basis": ("verified UPI revenue only; no declared or "
+                           "document-estimated cash counted"),
             "free_cash_flow_inr": fcf(conservative_rev),
         },
         "base": {
             "revenue_inr": int(round(base_rev)),
-            "cash_included_inr": int(round((cash_decl or 0)
+            "cash_included_inr": int(round(doc_supported
+                                           + uncorroborated
                                            * (1 - cfg.cash_haircut_pct / 100))),
-            "cash_basis": (f"declared cash net of {cfg.cash_haircut_pct:.0f}% "
+            "document_supported_cash_inr": doc_supported,
+            "cash_basis": (f"khata-supported cash ₹{doc_supported:,} (derived "
+                           f"estimate, document-supported) + uncorroborated "
+                           f"declared cash net of {cfg.cash_haircut_pct:.0f}% "
                            f"haircut (illustrative placeholder)"),
             "free_cash_flow_inr": fcf(int(round(base_rev))),
         },
         "upside": {
             "revenue_inr": upside_rev,
             "cash_included_inr": (cash_decl or 0) + (other_dig or 0),
-            "cash_basis": "full declared cash + other digital revenue",
+            "document_supported_cash_inr": doc_supported,
+            "cash_basis": ("full declared cash + other digital revenue "
+                           "(document-supported portion included)"),
             "free_cash_flow_inr": fcf(upside_rev),
         },
     }
     return {"status": "ok", "missing": [], "scenarios": scenarios,
             "opex_missing_fields": opex_missing,
-            "note": ("Ranges, not point promises. Conservative excludes unverified "
-                     "self-reported cash.")}
+            "note": ("Ranges, not point promises. Conservative counts verified "
+                     "UPI revenue only; document-supported cash is a labelled "
+                     "derived estimate counted in base and upside.")}
 
 
 def upi_trend_stats(daily: list[dict]) -> dict:

@@ -95,6 +95,10 @@ def render() -> None:
             st.markdown(f"**{name.title()}** — revenue ₹{sc['revenue_inr']:,}, "
                         f"free cash ₹{sc['free_cash_flow_inr']:,} "
                         f"({sc['cash_basis']})")
+            if sc.get("document_supported_cash_inr"):
+                st.caption(f"↳ of which ₹{sc['document_supported_cash_inr']:,} "
+                           f"cash is supported by documents (derived estimate, "
+                           f"not verified)")
     else:
         st.warning(f"Insufficient evidence: {flows.get('missing')}")
     cap = __import__("ai.capacity", fromlist=["repayment_capacity"]) \

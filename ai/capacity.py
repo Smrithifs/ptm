@@ -150,8 +150,8 @@ def memo_dimensions(ledger: EvidenceLedger, comps: list[Component],
         fin = {"status": level,
                "conservative_fcf_inr": cons,
                "conservative_margin_pct": round(margin, 1),
-               "detail": "Based on conservative scenario (verified UPI + "
-                         "corroborated cash only)."}
+               "detail": "Based on the conservative scenario (verified UPI "
+                         "revenue only; no declared or estimated cash)."}
 
     # 2. evidence_completeness
     essential = ["upi_revenue", "cash_revenue_declared", "inventory_purchases",

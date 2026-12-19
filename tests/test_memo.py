@@ -152,6 +152,31 @@ def test_scenario_assumptions_conservative_excludes_unverified_cash():
     assert sc["upside"]["cash_included_inr"] >= cash_decl
 
 
+def test_conservative_is_verified_upi_only_khata_cash_in_base():
+    """Regression: conservative = verified UPI only. Document-supported cash
+    (khata-derived estimate) counts in base/upside, labelled derived."""
+    led, m = _full_ledger()
+    led.add_fact(field="khata_debit_total_inr", value=40_000,
+                 source_type="khata", verification_status="document_extracted",
+                 period=Period(start=date(2026, 11, 16), end=date(2026, 12, 15)))
+    comps, _ = build_component_table(led)
+    flows = scenario_flows(comps, led)
+    by = {c.name: c for c in comps}
+    upi = by["upi_revenue"].value_inr
+    cash_decl = by["cash_revenue_declared"].value_inr
+    corr = by["cash_revenue_corroborated"].value_inr
+    assert corr == min(40_000, cash_decl)
+    sc = flows["scenarios"]
+    assert sc["conservative"]["revenue_inr"] == upi       # UPI only
+    assert sc["conservative"]["cash_included_inr"] == 0
+    assert sc["base"]["document_supported_cash_inr"] == corr
+    assert sc["base"]["revenue_inr"] == int(round(
+        upi + corr + (cash_decl - corr) * 0.5))
+    assert sc["upside"]["document_supported_cash_inr"] == corr
+    assert "document-supported" in sc["base"]["cash_basis"] or \
+        "khata-supported" in sc["base"]["cash_basis"]
+
+
 def test_before_after_diff_traces_changes():
     led, m = _full_ledger()
     # "before" memo: same merchant but no cash_sales declaration yet
