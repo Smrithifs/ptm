@@ -115,8 +115,12 @@ docs/PROGRESS.md           milestone log
 - Extraction quality and verification status are separate fields; low LLM
   confidence is not credit risk, and missing evidence is not weak finances.
 - There is no composite credit score and no validated prediction accuracy.
-- Hindi/Kannada question templates are first drafts; several newer slots use
-  English placeholders marked `TODO-kn` pending native-speaker review.
+- Hindi and Kannada question templates are **written but not yet reviewed by
+  a native speaker**; several newer slots still use English placeholders
+  marked `TODO-kn` (see `docs/KANNADA_TODO.md`).
+- Pilot mode (`APP_MODE=pilot`) has had **no security review** and must not
+  face real users; all data is synthetic/test identities only. See
+  `docs/PILOT_SETUP.md` and `docs/COMPLIANCE_NOTES.md`.
 - SQLite store is a prototype: no encryption, no access control.
-- Default model IDs in `ai/llm.py` were not re-verified against live provider
-  docs in this environment — set `LLM_MODEL` explicitly if needed.
+- Default model IDs in `ai/llm.py` were **not re-verified against live
+  provider docs** in this environment — set `LLM_MODEL` explicitly if needed.

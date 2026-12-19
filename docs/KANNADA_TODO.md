@@ -1,4 +1,8 @@
-# Kannada (kn) translation status — D11
+# Kannada (kn) translation status — D11 / P1.2
+
+> **Status: written but NOT reviewed by a native speaker.** All `kn` strings
+> below are first drafts or placeholders. Do not present them to real users
+> as reviewed translations. Hindi lines have had the same caveat.
 
 ## What is done
 
@@ -24,6 +28,9 @@ These `kn` templates are still English text, explicitly marked
 - `wages`, `utilities`, `receivables`, `existing_debt`, `loan_purpose`,
   `requested_amount`
 - `CONFIRM_TEMPLATES["kn"]` (the "You said ₹X, correct?" prompt)
+- `CLARIFY_TEMPLATES["kn"][*]` — the P1.2 evidence-worded clarify questions
+  all reuse the verified generic `cash_sales` kn template with `# TODO-kn`
+  comments; type-specific Kannada wording is still pending
 
 ## Why they are not translated yet
 
