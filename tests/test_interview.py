@@ -314,8 +314,10 @@ def test_restored_engine_never_reasks_answered_or_declined():
 
 
 def test_answered_slot_reasked_once_for_clarification_and_supersedes():
-    """An open discrepancy may re-ask an answered slot ONCE with new
-    wording; the new answer supersedes the old fact, never duplicates."""
+    """An open discrepancy may re-ask an answered slot ONCE — but only when
+    evidence NEWER than the answer exists. Here a khata document fact is
+    added after the cash-sales answer, which is what unlocks the re-ask.
+    The new answer supersedes the old fact, never duplicates."""
     led = _ledger()   # UPI ~₹90k/month
     f_sales = led.add_fact(field="monthly_sales_inr", value=200_000,
                            source_type="interview",
@@ -323,6 +325,13 @@ def test_answered_slot_reasked_once_for_clarification_and_supersedes():
     f_cash = led.add_fact(field="cash_sales_inr", value=90_000,
                           source_type="interview",
                           verification_status="merchant_declared")
+    # NEW evidence arriving after the answer: a khata page (document fact)
+    led.add_fact(field="khata_debit_total_inr", value=20_000,
+                 source_type="khata",
+                 verification_status="document_extracted",
+                 source_ref="doc:khata1",
+                 period=Period(start=date(2026, 1, 1),
+                               end=date(2026, 1, 30)))
     eng = InterviewEngine(led, "en")
     q = eng.next_question()
     assert q.slot_id == "cash_sales"
@@ -345,6 +354,76 @@ def test_answered_slot_reasked_once_for_clarification_and_supersedes():
             clarifies += 1
         eng.answer("don't know")
     assert clarifies == 0
+
+
+def test_no_clarify_reask_during_plain_interview():
+    """Regression: before any documents arrive, every slot is asked exactly
+    once — the old behaviour re-asked cash_sales and supplier_dues right
+    after the merchant's own answer."""
+    eng = InterviewEngine(_ledger(), "en")
+    answers = {
+        "monthly_sales": "200000", "cash_sales": "90000",
+        "other_digital": "don't know", "inventory_purchases": "80000",
+        "supplier_credit_days": "30", "supplier_dues": "40000",
+        "rent": "10000", "wages": "20000", "utilities": "3000",
+        "receivables": "don't know", "existing_debt": "don't know",
+        "monthly_instalment": "don't know", "loan_purpose": "restock",
+        "requested_amount": "50000",
+    }
+    seq = []
+    while True:
+        q = eng.next_question()
+        if q is None:
+            break
+        seq.append((q.slot_id, q.clarify))
+        eng.answer(answers.get(q.slot_id, "don't know"))
+    ids = [s for s, _ in seq]
+    assert len(ids) == len(set(ids)), f"slot asked twice: {seq}"
+    assert not any(c for _, c in seq), f"clarify fired without new evidence: {seq}"
+
+
+def test_clarify_fires_only_after_document_evidence():
+    """After the interview, uploading document evidence may produce at most
+    one evidence-worded clarification per slot."""
+    led = _ledger()
+    eng = InterviewEngine(led, "en")
+    answers = {"monthly_sales": "200000", "cash_sales": "90000",
+               "inventory_purchases": "80000", "supplier_credit_days": "30",
+               "supplier_dues": "40000", "rent": "10000", "wages": "20000",
+               "utilities": "3000", "requested_amount": "50000"}
+    while True:
+        q = eng.next_question()
+        if q is None:
+            break
+        eng.answer(answers.get(q.slot_id, "don't know"))
+    # documents arrive: supplier invoice shows less outstanding than declared
+    led.add_fact(field="invoice_total_inr", value=50_000,
+                 source_type="supplier_invoice",
+                 verification_status="document_extracted",
+                 source_ref="doc:inv1",
+                 period=Period(start=date(2026, 1, 1),
+                               end=date(2026, 1, 30)))
+    led.add_fact(field="invoice_amount_outstanding_inr", value=10_000,
+                 source_type="supplier_invoice",
+                 verification_status="document_extracted",
+                 source_ref="doc:inv1",
+                 period=Period(start=date(2026, 1, 1),
+                               end=date(2026, 1, 30)))
+    eng2 = InterviewEngine(led, "en")
+    clarifies = []
+    while True:
+        q = eng2.next_question()
+        if q is None:
+            break
+        if q.clarify:
+            clarifies.append((q.slot_id, q.text))
+        eng2.answer("don't know")
+    # at most one clarify per slot, and it is worded from the evidence
+    assert len(clarifies) <= 2
+    assert all(c for c, _ in clarifies)
+    dues_clarify = [t for s, t in clarifies if s == "supplier_dues"]
+    assert dues_clarify and ("invoice" in dues_clarify[0].lower()
+                             or "₹" in dues_clarify[0])
 
 
 def test_cash_sales_skipped_when_declared_sales_within_tolerance():

@@ -387,15 +387,68 @@ class Question:
     discrepancy: Optional[Any] = None
 
 
-# Generic clarification wording (en/hi/kn). {evidence} and {declared} are
-# filled with formatted rupee figures by the engine.
+# Clarification wording (en/hi/kn), one template per discrepancy type so the
+# re-ask is worded FROM the new evidence. {evidence} and {declared} are filled
+# with formatted rupee figures by the engine. "default" is the fallback.
+# NOTE: hi/kn wording is written but NOT yet reviewed by a native speaker
+# (see docs/KANNADA_TODO.md).
 CLARIFY_TEMPLATES = {
-    "en": ("Our records show {evidence}, but you told us {declared}. "
-           "Which figure is correct?"),
-    "hi": ("हमारे रिकॉर्ड में {evidence} दिखता है, लेकिन आपने {declared} बताया। "
-           "कौन सा आंकड़ा सही है?"),
-    "kn": ("ನಮ್ಮ ದಾಖಲೆಗಳಲ್ಲಿ {evidence} ತೋರಿಸುತ್ತದೆ, ಆದರೆ ನೀವು {declared} "
-           "ಹೇಳಿದ್ದೀರಿ. ಯಾವ ಸಂಖ್ಯೆ ಸರಿಯಾಗಿದೆ?"),
+    "default": {
+        "en": ("Our records show {evidence}, but you told us {declared}. "
+               "Which figure is correct?"),
+        "hi": ("हमारे रिकॉर्ड में {evidence} दिखता है, लेकिन आपने {declared} बताया। "
+               "कौन सा आंकड़ा सही है?"),
+        "kn": ("ನಮ್ಮ ದಾಖಲೆಗಳಲ್ಲಿ {evidence} ತೋರಿಸುತ್ತದೆ, ಆದರೆ ನೀವು {declared} "
+               "ಹೇಳಿದ್ದೀರಿ. ಯಾವ ಸಂಖ್ಯೆ ಸರಿಯಾಗಿದೆ?"),
+    },
+    "unexplained_sales_gap": {
+        "en": ("Your records show {evidence}; you told us {declared}. "
+               "Is the rest from other days, or not written down?"),
+        "hi": ("आपके रिकॉर्ड में {evidence} दिखता है; आपने {declared} बताया। "
+               "क्या बाकी रकम 다른 दिनों की है, या लिखी नहीं गई?"),
+        "kn": ("ನಮ್ಮ ದಾಖಲೆಗಳಲ್ಲಿ {evidence} ತೋರಿಸುತ್ತದೆ, ಆದರೆ ನೀವು {declared} "
+               "ಹೇಳಿದ್ದೀರಿ. ಯಾವ ಸಂಖ್ಯೆ ಸರಿಯಾಗಿದೆ?"),  # TODO-kn: generic wording pending native review
+    },
+    "declared_below_observed": {
+        "en": ("Observed sales look like {evidence} a month; you told us "
+               "{declared}. Did some sales go through another channel, or is "
+               "the figure incomplete?"),
+        "hi": ("दिखाई देने वाली बिक्री लगभग {evidence} महीना है; आपने "
+               "{declared} बताया। क्या कुछ बिक्री दूसरी जगह से हुई, या आंकड़ा "
+               "अधूरा है?"),
+        "kn": ("ನಮ್ಮ ದಾಖಲೆಗಳಲ್ಲಿ {evidence} ತೋರಿಸುತ್ತದೆ, ಆದರೆ ನೀವು {declared} "
+               "ಹೇಳಿದ್ದೀರಿ. ಯಾವ ಸಂಖ್ಯೆ ಸರಿಯಾಗಿದೆ?"),  # TODO-kn: generic wording pending native review
+    },
+    "unexplained_supplier_dues": {
+        "en": ("Invoices show {evidence} still owed to suppliers; you told us "
+               "{declared}. Are some dues already paid, or not on these "
+               "invoices?"),
+        "hi": ("इनवॉइस में सप्लायर को {evidence} बाकी दिखता है; आपने "
+               "{declared} बताया। क्या कुछ owed चुका दिया गया, या ये इनवॉइस "
+               "में नहीं हैं?"),
+        "kn": ("ನಮ್ಮ ದಾಖಲೆಗಳಲ್ಲಿ {evidence} ತೋರಿಸುತ್ತದೆ, ಆದರೆ ನೀವು {declared} "
+               "ಹೇಳಿದ್ದೀರಿ. ಯಾವ ಸಂಖ್ಯೆ ಸರಿಯಾಗಿದೆ?"),  # TODO-kn: generic wording pending native review
+    },
+    "dues_contradicted_by_documents": {
+        "en": ("No invoice shows any supplier balance, but you told us "
+               "{declared} is still owed. Have these been paid, or are they "
+               "not on the invoices?"),
+        "hi": ("किसी इनवॉइस में सप्लायर का कोई बाकी रकम नहीं दिखती, लेकिन "
+               "आपने {declared} बताया। क्या ये चुका दिए गए हैं, या इनवॉइस "
+               "में नहीं हैं?"),
+        "kn": ("ನಮ್ಮ ದಾಖಲೆಗಳಲ್ಲಿ {evidence} ತೋರಿಸುತ್ತದೆ, ಆದರೆ ನೀವು {declared} "
+               "ಹೇಳಿದ್ದೀರಿ. ಯಾವ ಸಂಖ್ಯೆ ಸರಿಯಾಗಿದೆ?"),  # TODO-kn: generic wording pending native review
+    },
+    "stock_spend_vs_invoice": {
+        "en": ("A supplier invoice works out to {evidence} a month; you told "
+               "us you spend {declared}. Is the invoice for a one-off "
+               "purchase, or is one figure wrong?"),
+        "hi": ("एक सप्लायर इनवॉइस से महीने का खर्च लगभग {evidence} बनता है; "
+               "आपने {declared} बताया। क्या इनवॉइस एक बार की खरीद का है, या "
+               "कोई आंकड़ा गलत है?"),
+        "kn": ("ನಮ್ಮ ದಾಖಲೆಗಳಲ್ಲಿ {evidence} ತೋರಿಸುತ್ತದೆ, ಆದರೆ ನೀವು {declared} "
+               "ಹೇಳಿದ್ದೀರಿ. ಯಾವ ಸಂಖ್ಯೆ ಸರಿಯಾಗಿದೆ?"),  # TODO-kn: generic wording pending native review
+    },
 }
 
 
@@ -506,13 +559,37 @@ class InterviewEngine:
             if not sid or sid in seen or sid in self.declined \
                     or sid in self._clarify_asked:
                 continue
-            # an answered slot may be re-asked ONCE for clarification;
-            # an unanswered slot only if never asked
-            if sid not in self.answered and sid in self._asked_slots:
+            # an answered slot may be re-asked ONCE for clarification — and
+            # ONLY when evidence NEWER than the answer exists (a document or
+            # a corrected fact). An unanswered slot is asked only if never
+            # asked before.
+            if sid in self.answered:
+                if not self._newer_evidence(sid, d):
+                    continue
+            elif sid in self._asked_slots:
                 continue
             seen.add(sid)
             out.append((sid, d))
         return out
+
+    def _newer_evidence(self, sid: str, d: Any) -> bool:
+        """True when the discrepancy cites a fact created AFTER the slot's
+        answer — i.e. a document upload or a corrected fact arrived later.
+        Ledger insertion order is the clock (facts are append-only)."""
+        slot = SLOT_BY_ID.get(sid)
+        if slot is None:
+            return False
+        order = {f.id: i for i, f in enumerate(self.ledger.all())}
+        ans_pos = -1
+        for fname in slot.ledger_fields:
+            lf = self.ledger.latest(fname)
+            if lf is not None:
+                ans_pos = max(ans_pos, order.get(lf.id, -1))
+        for fid in getattr(d, "fact_ids", None) or []:
+            pos = order.get(fid)
+            if pos is not None and pos > ans_pos:
+                return True
+        return False
 
     def _missing_slots(self) -> list[str]:
         """Unanswered slots: non-optional (capacity-blocking) first, then the
@@ -551,7 +628,9 @@ class InterviewEngine:
             ev = inr(ev)
         else:
             ev = "the documents"
-        return CLARIFY_TEMPLATES[self.lang].format(
+        templates = CLARIFY_TEMPLATES.get(getattr(d, "type", ""),
+                                           CLARIFY_TEMPLATES["default"])
+        return templates[self.lang].format(
             evidence=ev, declared=inr(declared_v) if isinstance(
                 declared_v, (int, float)) else str(declared_v))
 
