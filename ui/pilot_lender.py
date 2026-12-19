@@ -192,12 +192,13 @@ def _case_review(repo, principal, case_id, cfg):
             st.rerun()
 
     st.divider()
-    if st.button("Save this memo version"):
-        eb.save_memo_version(repo, principal, case_id,
-                             version=f"review_{len(repo.memos(principal, case_id)) + 1}",
-                             show_financing_range=True)
-        st.success("Memo version saved.")
-        st.rerun()
+    memos = repo.memos(principal, case_id)
+    if memos:
+        st.caption(f"{len(memos)} memo version(s) on record — decisions are "
+                   "pinned to a version below.")
+    else:
+        st.caption("No memo versions saved yet — the merchant's case engine "
+                   "generates them as the interview progresses.")
 
 
 def render(principal, cfg: PilotConfig) -> None:

@@ -126,8 +126,21 @@ def test_unassigned_lender_denied(pilot_env):
         services.submit_case(repo, merch, case["case_id"], org_id)
         assert case["case_id"] not in {
             c["case_id"] for c in repo.list_cases(lender2)}
+        # platform_admin cannot assign cases — that is the org_admin's job
+        with pytest.raises(Forbidden):
+            repo.update_case(admin, case["case_id"],
+                             assigned_lender_user_id=lender.user_id)
         # org_admin assigns -> now visible
-        repo.update_case(admin, case["case_id"],
+        from pilot.identity import Identity
+        oa_ident = Identity(issuer="dev-fake", subject="orgadmin-flow",
+                            email="orgadmin.flow@example.test",
+                            email_verified=True, name="OrgAdmin Flow")
+        oa = repo.get_principal(
+            repo.upsert_user(oa_ident, "org_admin")["user_id"])
+        repo.add_membership(admin, org_id, oa.user_id, "org_admin",
+                            org_wide=True)
+        oa = repo.get_principal(oa.user_id)
+        repo.update_case(oa, case["case_id"],
                          assigned_lender_user_id=lender.user_id)
         lender3 = repo.get_principal(lender.user_id)
         assert case["case_id"] in {

@@ -143,6 +143,12 @@ def ingest_upload(repo: Repo, principal: Principal, case_id: str,
     - kind_hint 'statement' forces the transaction-statement path (CSV);
       'document' forces bill_reader; 'auto' picks by extension.
     """
+    # ownership first: foreign/invisible case ids get NotFound before any
+    # consent or quota state can be observed
+    case = repo.get_case(principal, case_id)
+    if principal.role_family != "merchant" \
+            or case["owner_user_id"] != principal.user_id:
+        raise NotFound("Case")
     _require_ai_consent(repo, principal)
     if not repo.consume_quota(principal, "upload", cfg.upload_daily_quota):
         raise Forbidden("Daily upload quota reached. Try again tomorrow.")
@@ -159,7 +165,7 @@ def ingest_upload(repo: Repo, principal: Principal, case_id: str,
         kind = "statement" if ext == ".csv" else "document"
 
     storage_key = filestore.put(data, ext)
-    ledger, case = load_ledger(repo, principal, case_id)
+    ledger, _case = load_ledger(repo, principal, case_id)
     before = {f.id for f in ledger.all()}
     extraction: dict = {}
     new_facts: list[Fact] = []

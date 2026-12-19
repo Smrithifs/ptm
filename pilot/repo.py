@@ -60,6 +60,14 @@ class Repo:
     def __init__(self, sess):
         self.s = sess
 
+    @staticmethod
+    def _check_active(principal: Principal) -> None:
+        """Disabled accounts are denied on every repository call, not just
+        at login — account_status is re-checked each rerun."""
+        if not principal.is_active:
+            from pilot.policy import Forbidden
+            raise Forbidden("Account is disabled.")
+
     # ---------------------------------------------------------- users
 
     def upsert_user(self, principal_identity, role_family: str) -> dict:
@@ -109,6 +117,7 @@ class Repo:
 
     def set_account_status(self, actor: Principal, user_id: str,
                            status: str) -> None:
+        self._check_active(actor)
         if actor.role_family != "platform_admin":
             from pilot.policy import Forbidden
             raise Forbidden("Only platform_admin may change account status.")
@@ -131,6 +140,7 @@ class Repo:
         return (row[0] or "", row[1] or "") if row else ("", "")
 
     def list_users(self, actor: Principal) -> list[dict]:
+        self._check_active(actor)
         if actor.role_family != "platform_admin":
             from pilot.policy import Forbidden
             raise Forbidden("Only platform_admin may list users.")
@@ -139,6 +149,7 @@ class Repo:
     # --------------------------------------------------- merchant profile
 
     def upsert_merchant_profile(self, principal: Principal, data: dict) -> dict:
+        self._check_active(principal)
         if principal.role_family != "merchant":
             from pilot.policy import Forbidden
             raise Forbidden("Only merchant accounts have profiles.")
@@ -158,6 +169,7 @@ class Repo:
         return vals
 
     def get_merchant_profile(self, principal: Principal) -> dict | None:
+        self._check_active(principal)
         row = self.s.execute(select(m.merchant_profiles)
                              .where(m.merchant_profiles.c.user_id
                                     == principal.user_id)).mappings().first()
@@ -167,6 +179,7 @@ class Repo:
 
     def create_organisation(self, actor: Principal, name: str,
                             org_type: str = "lender") -> dict:
+        self._check_active(actor)
         if actor.role_family not in {"platform_admin", "org_admin"}:
             from pilot.policy import Forbidden
             raise Forbidden("Cannot create organisations.")
@@ -179,6 +192,7 @@ class Repo:
         return vals
 
     def get_organisation(self, actor: Principal, org_id: str) -> dict:
+        self._check_active(actor)
         row = self.s.execute(select(m.organisations)
                              .where(m.organisations.c.organisation_id
                                     == org_id)).mappings().first()
@@ -211,6 +225,7 @@ class Repo:
             .where(m.organisations.c.status == "active")).mappings()]
 
     def list_organisations(self, actor: Principal) -> list[dict]:
+        self._check_active(actor)
         if actor.role_family == "platform_admin":
             return [dict(r) for r in self.s.execute(select(m.organisations))
                     .mappings()]
@@ -225,6 +240,7 @@ class Repo:
 
     def add_membership(self, actor: Principal, org_id: str, user_id: str,
                        role: str, org_wide: bool = False) -> dict:
+        self._check_active(actor)
         org = self.get_organisation(actor, org_id)
         target = _get_user(self.s, user_id)
         if not target:
@@ -261,6 +277,7 @@ class Repo:
         return vals
 
     def list_members(self, actor: Principal, org_id: str) -> list[dict]:
+        self._check_active(actor)
         self.get_organisation(actor, org_id)
         rows = self.s.execute(
             select(m.memberships, m.users.c.email, m.users.c.name,
@@ -275,6 +292,7 @@ class Repo:
 
     def create_invitation(self, actor: Principal, org_id: str, email: str,
                           proposed_role: str) -> dict:
+        self._check_active(actor)
         self.get_organisation(actor, org_id)
         if proposed_role not in {"lender", "org_admin"}:
             from pilot.policy import Forbidden
@@ -301,6 +319,7 @@ class Repo:
         return dict(row) if row else None
 
     def accept_invitation(self, principal: Principal, token: str) -> dict:
+        self._check_active(principal)
         inv = self._invitation_by_token(token)
         if not inv or inv["status"] != "pending":
             raise NotFound("Invitation")
@@ -344,6 +363,7 @@ class Repo:
 
     def grant_consent(self, principal: Principal, consent_type: str,
                       policy_version: str, case_id: str | None = None) -> dict:
+        self._check_active(principal)
         if consent_type not in {"account_terms", "ai_processing",
                                 "case_sharing", "contact_sharing"}:
             from pilot.policy import Forbidden
@@ -360,6 +380,7 @@ class Repo:
 
     def withdraw_consent(self, principal: Principal, consent_id: str,
                          case_id: str | None = None) -> None:
+        self._check_active(principal)
         row = self.s.execute(select(m.consents).where(
             m.consents.c.consent_id == consent_id,
             m.consents.c.user_id == principal.user_id)).mappings().first()
@@ -391,6 +412,7 @@ class Repo:
     # ------------------------------------------------------------ cases
 
     def _visible_case(self, principal: Principal, case_id: str) -> dict:
+        self._check_active(principal)
         """Fetch a case the principal may see, else NotFound."""
         row = self.s.execute(select(m.cases).where(
             m.cases.c.case_id == case_id)).mappings().first()
@@ -418,6 +440,7 @@ class Repo:
         raise NotFound("Case")
 
     def create_case(self, principal: Principal, lang: str = "en") -> dict:
+        self._check_active(principal)
         if principal.role_family != "merchant":
             from pilot.policy import Forbidden
             raise Forbidden("Only merchants create cases.")
@@ -440,17 +463,22 @@ class Repo:
                 ).mappings().first()
             if prof:
                 p = dict(prof)
-                # merchant contact is consent-gated for non-owner viewers
-                if not (principal.role_family == "merchant"
-                        and c["owner_user_id"] == principal.user_id):
-                    if not self.has_consent(c["owner_user_id"],
-                                            "contact_sharing",
-                                            case_id=case_id):
-                        p.pop("contact", None)
-                c["merchant_profile"] = p
+                # platform_admin gets case metadata only — no profile PII
+                if principal.role_family == "platform_admin":
+                    c["merchant_profile"] = {"redacted": True}
+                else:
+                    # merchant contact is consent-gated for non-owner viewers
+                    if not (principal.role_family == "merchant"
+                            and c["owner_user_id"] == principal.user_id):
+                        if not self.has_consent(c["owner_user_id"],
+                                                "contact_sharing",
+                                                case_id=case_id):
+                            p.pop("contact", None)
+                    c["merchant_profile"] = p
         return c
 
     def list_cases(self, principal: Principal) -> list[dict]:
+        self._check_active(principal)
         if principal.role_family == "merchant":
             return [dict(r) for r in self.s.execute(
                 select(m.cases).where(m.cases.c.owner_user_id
@@ -484,7 +512,8 @@ class Repo:
         elif principal.role_family in {"lender", "org_admin"}:
             allowed = {"status", "assigned_lender_user_id"}
         else:
-            allowed = {"status", "assigned_lender_user_id", "legal_hold"}
+            # platform_admin: legal_hold only — no workflow/content writes
+            allowed = {"legal_hold"}
         bad = set(fields) - allowed
         if bad:
             from pilot.policy import Forbidden
@@ -537,7 +566,21 @@ class Repo:
     # ------------------------------------------------------- documents
 
     def _case_owned(self, principal: Principal, case_id: str) -> dict:
+        # platform_admin has no financial-content access in Phase A
+        # (users/orgs/audit only); case content functions deny them the
+        # same NotFound as a foreign id so nothing can be probed.
+        if principal.role_family == "platform_admin":
+            raise NotFound("Case")
         return self.get_case(principal, case_id)  # visibility-checked
+
+    def _merchant_own_case(self, principal: Principal, case_id: str) -> dict:
+        """Only the merchant who owns the case may write interview state,
+        facts, memos or documents to it."""
+        c = self._case_owned(principal, case_id)
+        if principal.role_family != "merchant" \
+                or c["owner_user_id"] != principal.user_id:
+            raise NotFound("Case")
+        return c
 
     def find_document_by_sha(self, principal: Principal, case_id: str,
                              sha256: str) -> dict | None:
@@ -553,7 +596,7 @@ class Repo:
                      detected_mime: str, filename_meta: str,
                      kind: str = "document",
                      extraction: dict | None = None) -> dict:
-        self._case_owned(principal, case_id)
+        self._merchant_own_case(principal, case_id)
         existing = self.find_document_by_sha(principal, case_id, sha256)
         if existing:
             return existing  # dedupe by (case, sha256)
@@ -609,8 +652,9 @@ class Repo:
     def mark_document_deleted(self, principal: Principal,
                               document_id: str) -> dict:
         d = self.get_document(principal, document_id)
-        if principal.role_family == "merchant" \
-                and d["owner_user_id"] != principal.user_id:
+        # only the owning merchant may delete a document
+        if principal.role_family != "merchant" \
+                or d["owner_user_id"] != principal.user_id:
             raise NotFound("Document")
         self.s.execute(update(m.documents)
                        .where(m.documents.c.document_id == document_id)
@@ -622,7 +666,7 @@ class Repo:
     # ------------------------------------------------- turns / facts / memos
 
     def add_turn(self, principal: Principal, case_id: str, turn: dict) -> dict:
-        self._case_owned(principal, case_id)
+        self._merchant_own_case(principal, case_id)
         vals = dict(turn_id=str(__import__("uuid").uuid4()), case_id=case_id,
                     seq=turn.get("seq"), slot=turn.get("slot"),
                     question=turn.get("question"),
@@ -644,8 +688,9 @@ class Repo:
 
     def save_facts(self, principal: Principal, case_id: str,
                    facts: list) -> int:
-        """Append engine Fact objects not already stored (append-only)."""
-        self._case_owned(principal, case_id)
+        """Append engine Fact objects not already stored (append-only).
+        Merchant-owner only: lenders can never write facts."""
+        self._merchant_own_case(principal, case_id)
         added = 0
         for f in facts:
             exists = self.s.execute(select(m.case_facts.c.fact_id).where(
@@ -674,7 +719,7 @@ class Repo:
 
     def save_memo(self, principal: Principal, case_id: str, version: str,
                   memo: dict) -> dict:
-        self._case_owned(principal, case_id)
+        self._merchant_own_case(principal, case_id)
         vals = dict(memo_id=str(__import__("uuid").uuid4()), case_id=case_id,
                     version=version,
                     memo_json=json.dumps(memo, ensure_ascii=False,
@@ -699,9 +744,10 @@ class Repo:
 
     def add_lender_note(self, principal: Principal, case_id: str,
                         note: str) -> dict:
+        if principal.role_family == "platform_admin":
+            raise NotFound("Case")
         c = self._visible_case(principal, case_id)
-        if principal.role_family not in {"lender", "org_admin",
-                                         "platform_admin"}:
+        if principal.role_family not in {"lender", "org_admin"}:
             from pilot.policy import Forbidden
             raise Forbidden("Only lenders may add review notes.")
         org_id = c.get("shared_with_org_id") or ""
@@ -714,6 +760,8 @@ class Repo:
         return vals
 
     def lender_notes(self, principal: Principal, case_id: str) -> list[dict]:
+        if principal.role_family == "platform_admin":
+            raise NotFound("Case")
         c = self._visible_case(principal, case_id)
         if principal.role_family == "merchant":
             from pilot.policy import Forbidden
@@ -726,9 +774,10 @@ class Repo:
                         decision: str, reason_code: str = "",
                         note: str = "", memo_version_id: str | None = None
                         ) -> dict:
+        if principal.role_family == "platform_admin":
+            raise NotFound("Case")
         c = self._visible_case(principal, case_id)
-        if principal.role_family not in {"lender", "org_admin",
-                                         "platform_admin"}:
+        if principal.role_family not in {"lender", "org_admin"}:
             from pilot.policy import Forbidden
             raise Forbidden("Only lenders may record decisions.")
         if decision not in {"approve", "decline", "more_info", "escalate"}:
@@ -750,6 +799,8 @@ class Repo:
         return vals
 
     def decisions(self, principal: Principal, case_id: str) -> list[dict]:
+        if principal.role_family == "platform_admin":
+            raise NotFound("Case")
         c = self._visible_case(principal, case_id)
         if principal.role_family == "merchant":
             from pilot.policy import Forbidden
@@ -762,6 +813,7 @@ class Repo:
 
     def consume_quota(self, principal: Principal, kind: str,
                       limit: int) -> bool:
+        self._check_active(principal)
         """Increment today's counter for (user, kind); False if over limit."""
         day = _now().date().isoformat()
         row = self.s.execute(select(m.ai_usage).where(
@@ -784,6 +836,7 @@ class Repo:
 
     def audit_entries(self, actor: Principal, *, target_type: str = "",
                       target_id: str = "", limit: int = 500) -> list[dict]:
+        self._check_active(actor)
         if actor.role_family != "platform_admin":
             from pilot.policy import Forbidden
             raise Forbidden("Only platform_admin may read the audit log.")
