@@ -12,7 +12,7 @@ from ai import llm
 from ai.bill_reader import read_document, ingest_document
 from ai.credit_memo import build_memo
 from ai.evidence import EvidenceLedger
-from ai.interview import InterviewEngine, LANG_NAMES, transcribe
+from ai.interview import InterviewEngine, LANG_NAMES, SLOTS, transcribe
 from ai.platform_facts import load_merchant_facts
 from ai.store import CaseStore
 from data.synthetic_merchants import load_merchants
@@ -200,7 +200,7 @@ def render(merchant: dict) -> None:
     st.subheader("Progress")
     answered = len([s for s in eng.answered.values() if s != "declined"])
     declined = len(eng.declined)
-    st.progress(min(1.0, answered / max(1, len(SLOT_COUNT_HINT))),
+    st.progress(min(1.0, answered / max(1, len(SLOTS))),
                 text=f"{answered} answered · {declined} declined · "
                      f"{len(eng.handoff_notes)} need human follow-up")
     if eng.report is not None:
@@ -225,6 +225,3 @@ def _status_icon(status: str) -> str:
             "cross_source_corroborated": "corroborated",
             "unverified": "unverified",
             "contradictory": "contradictory"}.get(status, status)
-
-
-SLOT_COUNT_HINT = 13

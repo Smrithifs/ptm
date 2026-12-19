@@ -92,3 +92,8 @@
 - Aligned khata convention: debit=money in (receipts), credit=money out;
   reconciliation uses khata_debit_total_inr for cash corroboration.
 - tests: +test_data.py (4). Suite: 84 passed.
+
+## M7: E2E, docs, report
+- Added tests/test_e2e.py: headless full journey on MockProvider (DEMO01 select, interview answers, doc upload, sales-gap discrepancy -> follow-up -> cash-sales answer -> partially_explained, capacity indicative_range, memo before/after, store save/restore replay) plus AppTest smoke checks are NOT in pytest (manual). 86 tests green.
+- Rewrote README to match implementation; documented DEMO_MODE, honest limitations.
+- Known gap: several Kannada question templates are English placeholders marked TODO-kn; default model IDs not re-verified against live provider docs.

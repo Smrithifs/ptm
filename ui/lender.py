@@ -57,24 +57,25 @@ def render() -> None:
         upi_df = pd.DataFrame(merchant["upi_daily"])
         upi_df["date"] = pd.to_datetime(upi_df["date"])
         st.line_chart(upi_df.set_index("date")["amount_inr"],
-                      height=180, use_container_width=True)
+                      height=180, width="stretch")
 
     # ---- evidence table ----------------------------------------------
     st.subheader("Evidence (every number traces to fact IDs)")
     rows = []
     for f in ledger.all():
         rows.append({
-            "fact_id": f.id, "field": f.field, "value": f.value,
+            "fact_id": f.id, "field": f.field, "value": str(f.value),
             "status": f.verification_status, "source": f.source_type,
             "method": f.extraction_method, "period":
                 "unknown" if f.period.unknown else
                 f"{f.period.start}..{f.period.end}",
-            "confidence": f.extraction_confidence,
+            "confidence": ("" if f.extraction_confidence is None
+                           else str(f.extraction_confidence)),
             "confirmed": f.merchant_confirmation or "-",
             "supersedes": f.supersedes or "-",
         })
     if rows:
-        st.dataframe(pd.DataFrame(rows), use_container_width=True, height=280)
+        st.dataframe(pd.DataFrame(rows), width="stretch", height=280)
     else:
         st.info("No facts yet.")
 
@@ -86,7 +87,7 @@ def render() -> None:
     comp_rows = [{"component": c.label, "kind": c.kind, "status": c.status,
                   "value_inr": c.value_inr, "fact_ids": ",".join(c.fact_ids),
                   "note": c.note} for c in comps]
-    st.dataframe(pd.DataFrame(comp_rows), use_container_width=True)
+    st.dataframe(pd.DataFrame(comp_rows), width="stretch")
 
     st.subheader("Capacity scenarios")
     if flows.get("status") == "ok":
