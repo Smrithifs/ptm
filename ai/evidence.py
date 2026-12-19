@@ -49,6 +49,7 @@ MONEY_FIELDS = {
     "khata_entry_amount_inr", "upi_daily_amount_inr", "daily_sales_inr",
     "weekly_sales_inr", "monthly_opex_inr", "loan_inr",
     "upi_sales_30d_inr", "upi_sales_90d_inr", "upi_sales_window_inr",
+    "monthly_stock_cost_inr", "existing_debt_service_inr",
 }
 # Fields whose values are counts / days (non-negative integers).
 COUNT_FIELDS = {"supplier_credit_days", "txn_count", "line_item_count", "days",
@@ -57,7 +58,28 @@ COUNT_FIELDS = {"supplier_credit_days", "txn_count", "line_item_count", "days",
 SIGNED_FIELDS = {"trend_pct", "difference_pct", "gap_pct"}
 # Free-text fields that carry no numeric value.
 TEXT_FIELDS = {"loan_purpose", "vendor_name", "invoice_number", "document_type",
-               "description", "counterparty", "explanation_note"}
+               "description", "counterparty", "explanation_note",
+               "repayment_status", "payment_status", "document_status"}
+
+# Explicit registry: a Fact may only use a field name declared above.
+FIELD_REGISTRY = (MONEY_FIELDS | COUNT_FIELDS | SIGNED_FIELDS | TEXT_FIELDS)
+
+# source_type -> allowed verification_status. The hard rule: ONLY platform
+# feeds (upi, repayment_history) may produce source_verified facts;
+# interview/merchant_expense can never be source_verified.
+ALLOWED_STATUS = {
+    "upi": {"source_verified", "unverified", "contradictory"},
+    "repayment_history": {"source_verified", "unverified", "contradictory"},
+    "interview": {"merchant_declared", "unverified", "contradictory",
+                  "cross_source_corroborated"},
+    "merchant_expense": {"merchant_declared", "unverified", "contradictory",
+                         "cross_source_corroborated"},
+    "supplier_invoice": {"document_extracted", "unverified", "contradictory",
+                         "cross_source_corroborated"},
+    "khata": {"document_extracted", "unverified", "contradictory",
+              "cross_source_corroborated"},
+    "derived": {"unverified", "contradictory", "cross_source_corroborated"},
+}
 
 
 class Period(BaseModel):
@@ -132,22 +154,38 @@ class Fact(BaseModel):
             raise ValueError("extraction_confidence must be in [0, 1]")
         return float(v)
 
+    @field_validator("field")
+    @classmethod
+    def _known_field(cls, v: str) -> str:
+        if v not in FIELD_REGISTRY:
+            raise ValueError(f"unknown fact field '{v}' — not in the registry")
+        return v
+
     @field_validator("value")
     @classmethod
     def _value_sane(cls, v: Any, info) -> Any:
         field = info.data.get("field", "")
-        if isinstance(v, bool) or v is None or isinstance(v, str):
+        numeric_field = field in MONEY_FIELDS or field in COUNT_FIELDS
+        if isinstance(v, bool):
+            if numeric_field:
+                raise ValueError(f"{field} must be a number, not a boolean")
+            return v
+        if v is None:
+            return v
+        if isinstance(v, str):
+            if numeric_field:
+                raise ValueError(f"{field} must be an integer number, not text")
             return v
         if isinstance(v, float):
             if math.isnan(v) or math.isinf(v):
                 raise ValueError("NaN and infinity are not valid fact values")
-            if field in MONEY_FIELDS or field in COUNT_FIELDS:
+            if numeric_field:
                 # money/counts must be integral rupees/counts
                 if not v.is_integer():
                     raise ValueError(f"{field} must be an integer number of rupees/counts")
                 v = int(v)
         if isinstance(v, int) and not isinstance(v, bool):
-            if field in MONEY_FIELDS or field in COUNT_FIELDS:
+            if numeric_field:
                 if v < 0:
                     raise ValueError(f"{field} cannot be negative")
                 if v > MAX_AMOUNT_INR:
@@ -156,6 +194,15 @@ class Fact(BaseModel):
                 if abs(v) > 10000:
                     raise ValueError(f"{field} out of sane percentage range")
         return v
+
+    @model_validator(mode="after")
+    def _status_matches_source(self) -> "Fact":
+        allowed = ALLOWED_STATUS.get(self.source_type)
+        if allowed and self.verification_status not in allowed:
+            raise ValueError(
+                f"source_type '{self.source_type}' cannot have "
+                f"verification_status '{self.verification_status}'")
+        return self
 
     @model_validator(mode="after")
     def _derived_inputs(self) -> "Fact":

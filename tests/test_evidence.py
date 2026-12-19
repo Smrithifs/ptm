@@ -73,7 +73,8 @@ def test_unknown_period_has_no_dates():
 def test_derived_fact_requires_inputs():
     with pytest.raises(ValidationError):
         _fact(source_type="derived", input_fact_ids=[])
-    f = _fact(source_type="derived", input_fact_ids=["f_abc"])
+    f = _fact(source_type="derived", input_fact_ids=["f_abc"],
+              verification_status="unverified")
     assert f.input_fact_ids == ["f_abc"]
 
 
@@ -110,8 +111,8 @@ def test_ledger_add_get_query():
 def test_ledger_rejects_other_merchant_and_dup_id():
     led = EvidenceLedger("M01")
     with pytest.raises(ValueError):
-        led.add(Fact(merchant_id="M02", field="x", source_type="interview"))
-    f = led.add_fact(field="a", value=1, source_type="interview")
+        led.add(Fact(merchant_id="M02", field="rent_inr", source_type="interview"))
+    f = led.add_fact(field="utilities_inr", value=1, source_type="interview")
     with pytest.raises(ValueError):
         led.add(f)
 
@@ -143,13 +144,47 @@ def test_ledger_json_round_trip():
     assert back.latest("rent_inr").supersedes == old.id
 
 
+# ------------------------------------------------------- D9 regressions
+
+def test_source_verified_only_for_platform_sources():
+    """Regression: interview/merchant_expense/document/derived facts can
+    never be source_verified; only upi and repayment_history can."""
+    for bad_src in ("interview", "merchant_expense", "supplier_invoice",
+                    "khata", "derived"):
+        with pytest.raises(ValidationError):
+            _fact(source_type=bad_src, verification_status="source_verified")
+    for ok_src in ("upi", "repayment_history"):
+        _fact(source_type=ok_src, verification_status="source_verified")
+    # and interview can never be promoted even with high confidence
+    with pytest.raises(ValidationError):
+        _fact(source_type="interview", verification_status="source_verified",
+              extraction_confidence=0.99)
+
+
+def test_str_value_rejected_for_money_fields():
+    with pytest.raises(ValidationError):
+        _fact(value="50000")
+    with pytest.raises(ValidationError):
+        _fact(field="supplier_credit_days", value="30",
+              source_type="interview")
+    # text fields still accept strings
+    _fact(field="loan_purpose", value="restock", source_type="interview")
+
+
+def test_unknown_field_name_rejected():
+    with pytest.raises(ValidationError):
+        _fact(field="made_up_field_inr", value=100)
+    with pytest.raises(ValidationError):
+        _fact(field="", value=100)
+
+
 def test_query_by_period_overlap():
     from datetime import date
     led = EvidenceLedger("M01")
     nov = Period(start=date(2026, 11, 1), end=date(2026, 11, 30))
     dec = Period(start=date(2026, 12, 1), end=date(2026, 12, 31))
-    led.add_fact(field="x_inr", value=1, source_type="interview", period=nov)
-    led.add_fact(field="x_inr", value=2, source_type="interview", period=dec)
-    led.add_fact(field="x_inr", value=3, source_type="interview",
+    led.add_fact(field="rent_inr", value=1, source_type="interview", period=nov)
+    led.add_fact(field="rent_inr", value=2, source_type="interview", period=dec)
+    led.add_fact(field="rent_inr", value=3, source_type="interview",
                  period=Period.unknown_period())
-    assert len(led.query(field="x_inr", period=nov)) == 1
+    assert len(led.query(field="rent_inr", period=nov)) == 1
