@@ -30,3 +30,17 @@
   files return an honest no_recording outcome.
 - tests: +test_bill_reader.py (13). Suite: 87 passed.
 - Open: khata debit/credit sign convention is heuristic (debit-udhaar minus credit).
+
+## M3 — Reconciliation
+- Added ai/platform_facts.py: UPI window facts (30d/90d/full, source_verified) and
+  per-month EMI + repayment_status facts from synthetic records.
+- Added ai/reconciliation.py: deterministic engine, ReconConfig tolerances, typed
+  Discrepancy with resolution_status (open/partially_explained/explained/
+  unresolvable), separate output lists, monthly normalisation only over known
+  periods, khata->monthly extrapolation recorded once as a labelled derived fact.
+- Rules: unexplained_sales_gap (with supported/unsupported split), declared_below_
+  observed, stock_spend_vs_invoice (known periods only), unexplained_supplier_dues,
+  dues_contradicted_by_documents, duplicate_document, missing info, repayment
+  risks, unresolved declarations.
+- tests: +test_reconciliation.py (12). Suite: 99 passed.
+- Open: khata credit column treated as receipts proxy (documented assumption).

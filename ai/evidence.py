@@ -47,9 +47,11 @@ MONEY_FIELDS = {
     "khata_debit_total_inr", "khata_credit_total_inr",
     "khata_entry_amount_inr", "upi_daily_amount_inr", "daily_sales_inr",
     "weekly_sales_inr", "monthly_opex_inr", "loan_inr",
+    "upi_sales_30d_inr", "upi_sales_90d_inr", "upi_sales_window_inr",
 }
 # Fields whose values are counts / days (non-negative integers).
-COUNT_FIELDS = {"supplier_credit_days", "txn_count", "line_item_count", "days"}
+COUNT_FIELDS = {"supplier_credit_days", "txn_count", "line_item_count", "days",
+                "upi_txn_count"}
 # Fields whose values are percentages and may legitimately be negative.
 SIGNED_FIELDS = {"trend_pct", "difference_pct", "gap_pct"}
 # Free-text fields that carry no numeric value.
