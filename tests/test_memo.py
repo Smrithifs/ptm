@@ -6,8 +6,8 @@ from datetime import date, timedelta
 import pytest
 
 from ai.capacity import (CapacityConfig, emi_for_principal,
-                         memo_dimensions, principal_for_emi,
-                         repayment_capacity)
+                         existing_obligations, memo_dimensions,
+                         principal_for_emi, repayment_capacity)
 from ai.cashflow import CashflowConfig, build_component_table, scenario_flows, upi_trend_stats
 from ai.credit_memo import build_memo, diff_memos
 from ai.evidence import EvidenceLedger, Period
@@ -138,11 +138,50 @@ def test_existing_obligations_reduce_capacity():
     flows = scenario_flows(comps, led)
     cap = repayment_capacity(led, flows)
     cons_fcf = flows["scenarios"]["conservative"]["free_cash_flow_inr"]
-    # ₹4,500/month service grossed up by the 20% safety buffer = ₹5,400
+    oblig = cap["total_monthly_obligations_inr"]
+    # debt service ₹4,500 (verified EMI) + supplier dues ₹12,000 with no
+    # declared credit days -> assumed payable within ~30 days -> ₹12,000/mo
     assert cap["existing_obligations_inr"] == 4500
-    assert cap["available_for_new_debt_inr"] == cons_fcf - 5400
-    # sanity: EMI history facts are what feed obligations
+    assert cap["supplier_dues_monthly_outflow_inr"] == 12_000
+    assert oblig == 16_500
+    # obligations grossed up by the 20% safety buffer
+    assert cap["available_for_new_debt_inr"] == cons_fcf - int(16_500 * 1.2)
     assert led.query(field="emi_inr")
+
+
+def test_raising_dues_or_declared_instalment_lowers_capacity():
+    """Regression: supplier dues and declared monthly instalments must reduce
+    capacity; receivables must NOT be counted as cash."""
+    led, m = _full_ledger(with_obligations=True)
+    comps, _ = build_component_table(led)
+    flows = scenario_flows(comps, led)
+    base = repayment_capacity(led, flows)
+
+    # raise declared dues -> lower available
+    led.supersede(led.latest("supplier_dues_inr").id, value=60_000)
+    comps2, _ = build_component_table(led)
+    flows2 = scenario_flows(comps2, led)
+    raised = repayment_capacity(led, flows2)
+    assert raised["supplier_dues_monthly_outflow_inr"] == 60_000
+    assert (raised["available_for_new_debt_inr"]
+            < base["available_for_new_debt_inr"])
+
+    # declared monthly instalment above verified EMI raises service
+    led.add_fact(field="monthly_debt_service_inr", value=9_000,
+                 source_type="interview", verification_status="merchant_declared")
+    oblig = existing_obligations(led)
+    assert oblig["monthly_service_inr"] == 9_000
+    assert oblig["service_basis"] == "merchant_declared_instalment"
+
+    # receivables are shown, never counted as cash
+    assert oblig["receivables_inr"] == 5_000
+    comps3, _ = build_component_table(led)
+    flows3 = scenario_flows(comps3, led)
+    # receivables do not change revenue or free cash flow
+    assert flows3["scenarios"]["conservative"]["revenue_inr"] == \
+        flows["scenarios"]["conservative"]["revenue_inr"]
+    assert flows3["scenarios"]["conservative"]["free_cash_flow_inr"] == \
+        flows["scenarios"]["conservative"]["free_cash_flow_inr"]
 
 
 def test_no_double_counting_purchases_vs_dues():

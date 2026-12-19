@@ -28,7 +28,8 @@ DEMO_ANSWERS = {
     "wages": "18000",
     "utilities": "3500",
     "receivables": "6000",
-    "existing_debt": "4500",
+    "existing_debt": "54000",        # total outstanding, NOT an instalment
+    "monthly_instalment": "4500",    # declared monthly EMI across loans
     "loan_purpose": "restock before festival season",
     "requested_amount": "50000",
 }

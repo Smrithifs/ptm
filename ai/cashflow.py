@@ -162,8 +162,9 @@ def build_component_table(ledger: EvidenceLedger,
             continue  # handled by dedicated blocks below
         f = _fact_for_fields(ledger, DECLARED_MONTHLY.get(name, []))
         if name == "debt_service":
-            f = _latest(ledger, "emi_inr") or _fact_for_fields(
-                ledger, ["existing_debt_service_inr"])
+            f = (_latest(ledger, "emi_inr")
+                 or _latest(ledger, "monthly_debt_service_inr")
+                 or _fact_for_fields(ledger, ["existing_debt_service_inr"]))
         status = "missing"
         value = None
         ids = []

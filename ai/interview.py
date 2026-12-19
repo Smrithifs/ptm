@@ -94,7 +94,12 @@ SLOTS: list[Slot] = [
     Slot("existing_debt", ("existing_debt_inr",), "money", {
         "en": "Any other loans or borrowings you are repaying? Total outstanding amount?",
         "hi": "क्या आप कोई और लोन चुका रहे हैं? कुल बाकी राशि कितनी है?",
-        "kn": "Any other loans or borrowings you are repaying? Total outstanding amount?",  # TODO-kn: English placeholder pending native review
+        "kn": "You have other loans? Total outstanding amount?",  # TODO-kn: pending native review
+    }),
+    Slot("monthly_instalment", ("monthly_debt_service_inr",), "money", {
+        "en": "What is the total monthly instalment (EMI) you pay on all loans?",
+        "hi": "आप सभी लोन की कुल मासिक किस्त (EMI) कितनी है?",
+        "kn": "ನಿಮ್ಮ ಎಲ್ಲಾ ಸಾಲಗಳ ಮಾಸಿಕ ಕಂತು (EMI) ಎಷ್ಟು?",
     }),
     Slot("loan_purpose", ("loan_purpose",), "text", {
         "en": "What is this loan for? (e.g. restock, expand, equipment)",
@@ -124,6 +129,7 @@ FIELD_TO_SLOT = {f: s.slot_id for s in SLOTS for f in s.ledger_fields}
 FIELD_TO_SLOT.update({
     "monthly_stock_cost_inr": "inventory_purchases",
     "supplier_credit_outstanding_inr": "supplier_dues",
+    "monthly_debt_service_inr": "monthly_instalment",
 })
 
 # Phrases that mean "I don't know / not sure" — valid answers, recorded once.

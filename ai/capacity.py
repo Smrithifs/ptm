@@ -55,27 +55,104 @@ def _round5k(x: float) -> int:
     return int(round(x / 5000.0) * 5000)
 
 
-def existing_obligations(ledger: EvidenceLedger) -> dict[str, Any]:
-    """Monthly debt service actually evidenced, plus declared-but-unverified
-    debt. Existing obligations MUST reduce capacity."""
+def existing_obligations(ledger: EvidenceLedger,
+                         config: Optional["CapacityConfig"] = None
+                         ) -> dict[str, Any]:
+    """Monthly obligations that MUST reduce capacity:
+
+    - debt service: the larger of the platform-verified EMI (repayment
+      records) and the merchant-declared total monthly instalment
+      (`monthly_debt_service_inr`). When both exist we take the larger so a
+      single loan is never double-counted but extra declared burden is not
+      understated. `existing_debt_inr` is a TOTAL outstanding balance, not an
+      instalment, and is never subtracted monthly.
+    - supplier dues outflow: outstanding dues due within the supplier credit
+      window are an outflow spread over that window:
+          monthly_outflow = dues * 30 / credit_days   (credit_days > 0)
+      With no credit (0 days) or undeclared credit days the full outstanding
+      stock is assumed payable within ~30 days (conservative, disclosed).
+    """
+    cfg = config or CapacityConfig()
     emi_facts = ledger.query(field="emi_inr")
     latest_emi = emi_facts[-1] if emi_facts else None
-    monthly_service = latest_emi.value if latest_emi else 0
+    verified_service = latest_emi.value if latest_emi else 0
+    declared_service_f = _latest(ledger, "monthly_debt_service_inr")
+    declared_service = (declared_service_f.value
+                        if declared_service_f else 0)
+    service = max(verified_service, declared_service)
+    if service == 0:
+        service_basis = "none"
+    elif verified_service >= declared_service:
+        service_basis = "verified_repayment_records"
+    else:
+        service_basis = "merchant_declared_instalment"
+
+    # --- supplier dues -> monthly outflow -------------------------------
+    dues_f = (_latest(ledger, "supplier_dues_inr")
+              or _latest(ledger, "supplier_credit_outstanding_inr"))
+    dues_source = "merchant_declared"
+    dues_fact_ids: list[str] = []
+    if dues_f is not None:
+        dues_value = dues_f.value
+        dues_fact_ids = [dues_f.id]
+    else:
+        doc_out_facts = [f for f in ledger.query(
+            field="invoice_amount_outstanding_inr")
+            if isinstance(f.value, int)]
+        dues_value = sum(f.value for f in doc_out_facts)
+        dues_source = "invoice_documents"
+        dues_fact_ids = [f.id for f in doc_out_facts]
+    credit_f = _latest(ledger, "supplier_credit_days")
+    credit_days = credit_f.value if credit_f else None
+    if dues_value:
+        if credit_days is None:
+            dues_outflow = dues_value      # assume payable within ~30 days
+            dues_note = ("supplier credit days not declared; outstanding dues "
+                         "assumed payable within ~30 days (conservative).")
+        elif credit_days <= 0:
+            dues_outflow = dues_value      # no credit: due on receipt
+            dues_note = "no supplier credit; outstanding dues due immediately."
+        else:
+            dues_outflow = int(round(dues_value * 30 / credit_days))
+            dues_note = (f"dues ₹{dues_value:,} spread over {credit_days}-day "
+                         f"credit window -> ~₹{dues_outflow:,}/month outflow.")
+    else:
+        dues_outflow, dues_note = 0, ""
+
     late = sum(1 for f in ledger.query(field="repayment_status")
                if f.value == "late")
     missed = sum(1 for f in ledger.query(field="repayment_status")
                  if f.value == "missed")
     declared_debt = _latest(ledger, "existing_debt_inr")
+    receivables = _latest(ledger, "receivables_inr")
     return {
-        "monthly_service_inr": monthly_service,
-        "monthly_service_source": "repayment_records" if latest_emi else None,
-        "fact_ids": [latest_emi.id] if latest_emi else [],
+        "monthly_service_inr": service,
+        "service_basis": service_basis,
+        "verified_monthly_service_inr": verified_service,
+        "declared_monthly_instalment_inr": declared_service,
+        "monthly_service_source": ("repayment_records" if verified_service
+                                   else "merchant_declared" if declared_service
+                                   else None),
+        "fact_ids": ([f.id for f in (latest_emi, declared_service_f) if f]
+                     + dues_fact_ids),
         "declared_existing_debt_inr": declared_debt.value if declared_debt else None,
         "declared_debt_fact_id": declared_debt.id if declared_debt else None,
+        "supplier_dues_monthly_outflow_inr": dues_outflow,
+        "supplier_dues_value_inr": dues_value or None,
+        "supplier_dues_source": dues_source if dues_value else None,
+        "supplier_credit_days": credit_days,
+        "dues_outflow_note": dues_note,
+        "receivables_inr": receivables.value if receivables else None,
+        "receivables_note": ("Receivables are shown for information only; they "
+                             "are NOT counted as cash available for debt service."),
         "late_count_12m": late,
         "missed_count_12m": missed,
-        "note": ("Declared outstanding debt is not subtracted monthly unless a "
-                 "monthly service figure exists; it is reported, not assumed."),
+        "note": ("Declared outstanding debt (`existing_debt_inr`) is a total "
+                 "balance, not an instalment — it is reported, never "
+                 "subtracted monthly. Monthly debt service uses the larger of "
+                 "verified EMI and declared instalment; supplier dues due "
+                 "within the credit window are an outflow spread over that "
+                 "window."),
     }
 
 
@@ -88,20 +165,25 @@ def repayment_capacity(ledger: EvidenceLedger, flows: dict[str, Any],
                 "indicative_principal_inr": None,
                 "assumptions": [cfg.LABEL]}
     cons_fcf = flows["scenarios"]["conservative"]["free_cash_flow_inr"]
-    oblig = existing_obligations(ledger)
+    oblig = existing_obligations(ledger, cfg)
     service = oblig["monthly_service_inr"]
+    dues_outflow = oblig["supplier_dues_monthly_outflow_inr"]
+    total_obligations = service + dues_outflow
     # DSCR-style: obligations are grossed up by the safety buffer.
-    required = service * (1 + cfg.safety_buffer_pct / 100)
+    required = total_obligations * (1 + cfg.safety_buffer_pct / 100)
     available = cons_fcf - required
     if available <= 0:
         return {
             "status": "no_headroom",
             "conservative_fcf_inr": cons_fcf,
             "existing_obligations_inr": service,
+            "supplier_dues_monthly_outflow_inr": dues_outflow,
+            "total_monthly_obligations_inr": total_obligations,
             "safety_buffer_pct": cfg.safety_buffer_pct,
             "available_for_new_debt_inr": max(0, available),
             "indicative_principal_inr": {"low": 0, "high": 0},
             "assumptions": [cfg.LABEL,
+                            oblig.get("dues_outflow_note") or
                             "Conservative cash flow does not cover existing "
                             "obligations plus the safety buffer."],
         }
@@ -112,6 +194,8 @@ def repayment_capacity(ledger: EvidenceLedger, flows: dict[str, Any],
         "status": "indicative_range",
         "conservative_fcf_inr": cons_fcf,
         "existing_obligations_inr": service,
+        "supplier_dues_monthly_outflow_inr": dues_outflow,
+        "total_monthly_obligations_inr": total_obligations,
         "safety_buffer_pct": cfg.safety_buffer_pct,
         "available_for_new_debt_inr": int(round(available)),
         "indicative_principal_inr": {"low": low, "high": high},
@@ -121,7 +205,8 @@ def repayment_capacity(ledger: EvidenceLedger, flows: dict[str, Any],
             cfg.LABEL,
             f"EMI tenor {cfg.tenure_months} months at {cfg.annual_rate_pct:.0f}% "
             f"p.a. illustrative; safety buffer {cfg.safety_buffer_pct:.0f}% over "
-            f"existing obligations.",
+            f"total monthly obligations (debt service ₹{service:,} + supplier "
+            f"dues outflow ₹{dues_outflow:,}).",
             "Indicative range only — not a credit offer or decision.",
         ],
     }
@@ -202,10 +287,15 @@ def memo_dimensions(ledger: EvidenceLedger, comps: list[Component],
     # 6. existing_obligations
     oblig = existing_obligations(ledger)
     ob = {"monthly_service_inr": oblig["monthly_service_inr"],
+          "service_basis": oblig["service_basis"],
+          "supplier_dues_monthly_outflow_inr":
+              oblig["supplier_dues_monthly_outflow_inr"],
+          "supplier_dues_source": oblig["supplier_dues_source"],
+          "receivables_inr": oblig["receivables_inr"],
           "late_count_12m": oblig["late_count_12m"],
           "missed_count_12m": oblig["missed_count_12m"],
           "declared_existing_debt_inr": oblig["declared_existing_debt_inr"],
-          "detail": oblig["note"]}
+          "detail": oblig["note"] + " " + oblig["receivables_note"]}
 
     return {"financial_condition": fin, "evidence_completeness": ev,
             "extraction_quality": eq, "reconciliation_status": rec,
