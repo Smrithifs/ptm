@@ -1,5 +1,11 @@
-streamlit>=1.40
-requests>=2.31
-python-dotenv>=1.0
-pandas>=2.0
-pytest>=8.0
+# Pinned dependencies (tested on Python 3.10/3.11).
+# Versions were installed together and verified with `pytest` before pinning.
+streamlit==1.65.0
+requests==2.34.2
+python-dotenv==1.2.4
+pandas==2.3.3
+pytest==8.3.5
+# Pydantic v2: validates every fact and every LLM extraction into a schema.
+pydantic==2.14.4
+# Pillow: only used by scripts/make_demo_docs.py to render synthetic demo images.
+pillow==12.3.0
