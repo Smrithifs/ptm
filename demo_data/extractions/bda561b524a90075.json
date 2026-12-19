@@ -1,0 +1,68 @@
+{
+  "document_type": "khata",
+  "raw": {
+    "entries": [
+      {
+        "date": "2026-12-01",
+        "description": "Cash sale",
+        "debit_inr": 3500,
+        "credit_inr": 0,
+        "running_balance_inr": 3500,
+        "counterparty": "Walk-in"
+      },
+      {
+        "date": "2026-12-03",
+        "description": "Cash sale",
+        "debit_inr": 4000,
+        "credit_inr": 0,
+        "running_balance_inr": 7500,
+        "counterparty": "Walk-in"
+      },
+      {
+        "date": "2026-12-05",
+        "description": "Paid Sharma Traders",
+        "debit_inr": 0,
+        "credit_inr": 4000,
+        "running_balance_inr": 3500,
+        "counterparty": "Sharma Traders"
+      },
+      {
+        "date": "2026-12-07",
+        "description": "Cash sale",
+        "debit_inr": 3500,
+        "credit_inr": 0,
+        "running_balance_inr": 7000,
+        "counterparty": "Walk-in"
+      },
+      {
+        "date": "2026-12-09",
+        "description": "Credit to Anitha",
+        "debit_inr": 0,
+        "credit_inr": 1500,
+        "running_balance_inr": 5500,
+        "counterparty": "Anitha"
+      },
+      {
+        "date": "2026-12-11",
+        "description": "Cash sale",
+        "debit_inr": 4000,
+        "credit_inr": 0,
+        "running_balance_inr": 9500,
+        "counterparty": "Walk-in"
+      },
+      {
+        "date": "2026-12-14",
+        "description": "Cash sale",
+        "debit_inr": 3850,
+        "credit_inr": 0,
+        "running_balance_inr": 13350,
+        "counterparty": "Walk-in"
+      }
+    ],
+    "outstanding_inr": 13350,
+    "covered_start": "2026-12-01",
+    "covered_end": "2026-12-14",
+    "confidence": "medium",
+    "notes": "Cash-book page; debit = money in, credit = money out."
+  }
+}

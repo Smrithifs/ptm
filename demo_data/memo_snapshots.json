@@ -1,0 +1,1147 @@
+{
+  "before_cash_sales": {
+    "merchant_id": "DEMO01",
+    "merchant_name": "Ravi Kirana Stores",
+    "shop_type": "Kirana store",
+    "city": "Bengaluru",
+    "version": "before_cash_sales",
+    "generated_at": "2026-12-19T14:02:53+00:00",
+    "upi_trend": {
+      "days": 90,
+      "weeks": 14,
+      "weekly_total_median_inr": 26857.1,
+      "weekly_total_mad_inr": 212.68,
+      "weekly_cv_pct": 0.8,
+      "trend_last4w_vs_prior4w_pct": 0.2,
+      "weekday_median_daily_inr": {
+        "3": 3667.0,
+        "4": 3667.0,
+        "5": 4217.05,
+        "6": 4767.1,
+        "0": 3300.3,
+        "1": 3667.0,
+        "2": 3667.0
+      },
+      "peak_weekday": 6,
+      "method": "ISO-week totals, median/MAD; same-weekday composition preserved"
+    },
+    "component_table": [
+      {
+        "name": "upi_revenue",
+        "label": "UPI revenue (verified channel)",
+        "kind": "revenue",
+        "status": "available",
+        "value_inr": 115579,
+        "fact_ids": [
+          "f_59a281118f8d"
+        ],
+        "note": "Monthly equivalent of the observed UPI window (source-verified)."
+      },
+      {
+        "name": "cash_revenue_declared",
+        "label": "Declared cash revenue",
+        "kind": "revenue",
+        "status": "missing",
+        "value_inr": null,
+        "fact_ids": [],
+        "note": ""
+      },
+      {
+        "name": "cash_revenue_corroborated",
+        "label": "Cash revenue corroborated by khata (estimate)",
+        "kind": "revenue",
+        "status": "missing",
+        "value_inr": 0,
+        "fact_ids": [],
+        "note": ""
+      },
+      {
+        "name": "other_digital_revenue",
+        "label": "Other digital revenue",
+        "kind": "revenue",
+        "status": "missing",
+        "value_inr": null,
+        "fact_ids": [],
+        "note": ""
+      },
+      {
+        "name": "rent",
+        "label": "Rent",
+        "kind": "cost",
+        "status": "missing",
+        "value_inr": null,
+        "fact_ids": [],
+        "note": ""
+      },
+      {
+        "name": "wages",
+        "label": "Wages",
+        "kind": "cost",
+        "status": "missing",
+        "value_inr": null,
+        "fact_ids": [],
+        "note": ""
+      },
+      {
+        "name": "utilities",
+        "label": "Utilities",
+        "kind": "cost",
+        "status": "missing",
+        "value_inr": null,
+        "fact_ids": [],
+        "note": ""
+      },
+      {
+        "name": "other_opex",
+        "label": "Other operating expenses",
+        "kind": "cost",
+        "status": "missing",
+        "value_inr": null,
+        "fact_ids": [],
+        "note": ""
+      },
+      {
+        "name": "supplier_dues",
+        "label": "Supplier credit / dues outstanding",
+        "kind": "balance",
+        "status": "missing",
+        "value_inr": null,
+        "fact_ids": [],
+        "note": ""
+      },
+      {
+        "name": "receivables",
+        "label": "Receivables outstanding",
+        "kind": "balance",
+        "status": "missing",
+        "value_inr": null,
+        "fact_ids": [],
+        "note": ""
+      },
+      {
+        "name": "cash_in_hand",
+        "label": "Cash-in-hand per khata running balance",
+        "kind": "balance",
+        "status": "missing",
+        "value_inr": null,
+        "fact_ids": [],
+        "note": ""
+      },
+      {
+        "name": "debt_service",
+        "label": "Existing debt service (monthly)",
+        "kind": "cost",
+        "status": "available",
+        "value_inr": 4500,
+        "fact_ids": [
+          "f_df0b5fac9b53"
+        ],
+        "note": ""
+      },
+      {
+        "name": "inventory_purchases",
+        "label": "Inventory purchases (monthly)",
+        "kind": "cost",
+        "status": "missing",
+        "value_inr": null,
+        "fact_ids": [],
+        "note": ""
+      },
+      {
+        "name": "cogs_estimate",
+        "label": "COGS estimate",
+        "kind": "cost",
+        "status": "estimated",
+        "value_inr": 63568,
+        "fact_ids": [
+          "f_59a281118f8d"
+        ],
+        "note": "Fallback: 55% of revenue (illustrative placeholder, not lender policy)."
+      }
+    ],
+    "scenarios": {
+      "status": "insufficient_evidence",
+      "missing": [
+        "rent",
+        "wages",
+        "utilities"
+      ],
+      "note": "Essential inputs missing; no point-estimate cash flow is produced. Missing evidence is not weak finances.",
+      "scenarios": {}
+    },
+    "repayment_capacity": {
+      "status": "insufficient_evidence",
+      "missing": [
+        "rent",
+        "wages",
+        "utilities"
+      ],
+      "indicative_principal_inr": null,
+      "assumptions": [
+        "illustrative placeholders, not lender policy"
+      ]
+    },
+    "reconciliation": {
+      "merchant_id": "DEMO01",
+      "data_inconsistencies": [
+        {
+          "id": "disc_1",
+          "type": "unexplained_sales_gap",
+          "field": "monthly_sales_inr",
+          "fact_ids": [
+            "f_ea28a7176d08",
+            "f_34d97b5e5b5b",
+            "f_59a281118f8d"
+          ],
+          "compared": {
+            "declared_monthly_inr": 200000,
+            "upi_30d_monthly_inr": 114755,
+            "upi_90d_monthly_inr": 115579,
+            "observed_range_inr": [
+              114755,
+              115579
+            ],
+            "declared_cash_monthly_inr": null,
+            "khata_monthly_estimate_inr": null,
+            "khata_estimate_is_derived": false
+          },
+          "difference": 84421,
+          "periods": {
+            "declared": {
+              "start": null,
+              "end": null,
+              "unknown": true
+            },
+            "upi_30d": {
+              "start": "2026-11-16",
+              "end": "2026-12-15",
+              "unknown": false
+            },
+            "upi_90d": {
+              "start": "2026-09-17",
+              "end": "2026-12-15",
+              "unknown": false
+            }
+          },
+          "explanation": "Declared monthly sales \u20b9200,000 exceed the observed UPI range \u20b9114,755\u2013\u20b9115,579 by \u20b984,421. Supported by evidence: \u20b90; unverified remainder: \u20b984,421. Cash above UPI is normal for merchants; this flags an evidence gap, not fraud.",
+          "resolution_status": "open",
+          "needs_followup": true,
+          "supported_amount_inr": 0,
+          "unsupported_amount_inr": 84421
+        }
+      ],
+      "missing_information": [
+        {
+          "field": "cash_sales_inr",
+          "reason": "cash sales declaration (may be 'don't know') not yet provided"
+        },
+        {
+          "field": "inventory_purchase_inr",
+          "reason": "monthly stock/inventory spend not yet provided"
+        },
+        {
+          "field": "rent_inr",
+          "reason": "rent not yet provided"
+        },
+        {
+          "field": "wages_inr",
+          "reason": "wages not yet provided"
+        },
+        {
+          "field": "utilities_inr",
+          "reason": "utilities not yet provided"
+        }
+      ],
+      "potential_risks": [
+        {
+          "type": "repayment_history",
+          "severity": "medium",
+          "reason": "Past 12 months: 3 late and 0 missed instalment(s).",
+          "fact_ids": [
+            "f_66db15d9a080",
+            "f_2aaa3407cffc",
+            "f_ddd78e57ee33"
+          ]
+        }
+      ],
+      "extraction_issues": [],
+      "unresolved_declarations": [
+        {
+          "field": "monthly_sales_inr",
+          "fact_id": "f_ea28a7176d08",
+          "value": 200000,
+          "reason": "self-reported; not corroborated by documents or platform data"
+        }
+      ]
+    },
+    "dimensions": {
+      "financial_condition": {
+        "status": "insufficient_evidence",
+        "detail": "Essential cash-flow inputs missing.",
+        "missing": [
+          "rent",
+          "wages",
+          "utilities"
+        ]
+      },
+      "evidence_completeness": {
+        "status": "low",
+        "present": [
+          "upi_revenue"
+        ],
+        "missing": [
+          "cash_revenue_declared",
+          "inventory_purchases",
+          "rent",
+          "wages",
+          "utilities"
+        ],
+        "note": "Missing evidence is not weak finances."
+      },
+      "extraction_quality": {
+        "status": "no_documents",
+        "detail": "No document facts in ledger."
+      },
+      "reconciliation_status": {
+        "status": "open_items",
+        "open_discrepancies": 1,
+        "by_resolution": {
+          "open": 1
+        },
+        "missing_information_items": 5
+      },
+      "repayment_capacity": {
+        "status": "insufficient_evidence",
+        "available_for_new_debt_inr": null,
+        "indicative_principal_inr": null,
+        "assumptions": [
+          "illustrative placeholders, not lender policy"
+        ]
+      },
+      "existing_obligations": {
+        "monthly_service_inr": 4500,
+        "service_basis": "verified_repayment_records",
+        "supplier_dues_monthly_outflow_inr": 0,
+        "supplier_dues_source": null,
+        "receivables_inr": null,
+        "late_count_12m": 3,
+        "missed_count_12m": 0,
+        "declared_existing_debt_inr": null,
+        "detail": "Declared outstanding debt (`existing_debt_inr`) is a total balance, not an instalment \u2014 it is reported, never subtracted monthly. Monthly debt service uses the larger of verified EMI and declared instalment; supplier dues due within the credit window are an outflow spread over that window. Receivables are shown for information only; they are NOT counted as cash available for debt service."
+      }
+    },
+    "assumptions": [
+      "Inventory purchases and earlier supplier-credit repayment are separate events; purchases are not treated as consumption.",
+      "illustrative placeholders, not lender policy"
+    ],
+    "lender_note": "Decision support only. This memo reports facts, flags and an indicative range computed from stated assumptions. The lender makes the final decision.",
+    "synthetic_note": "All underlying data is synthetic. Capacity figures use illustrative placeholder assumptions, not lender policy. No validated prediction accuracy is claimed."
+  },
+  "after_cash_sales": {
+    "merchant_id": "DEMO01",
+    "merchant_name": "Ravi Kirana Stores",
+    "shop_type": "Kirana store",
+    "city": "Bengaluru",
+    "version": "after_cash_sales",
+    "generated_at": "2026-12-19T14:02:53+00:00",
+    "upi_trend": {
+      "days": 90,
+      "weeks": 14,
+      "weekly_total_median_inr": 26857.1,
+      "weekly_total_mad_inr": 212.68,
+      "weekly_cv_pct": 0.8,
+      "trend_last4w_vs_prior4w_pct": 0.2,
+      "weekday_median_daily_inr": {
+        "3": 3667.0,
+        "4": 3667.0,
+        "5": 4217.05,
+        "6": 4767.1,
+        "0": 3300.3,
+        "1": 3667.0,
+        "2": 3667.0
+      },
+      "peak_weekday": 6,
+      "method": "ISO-week totals, median/MAD; same-weekday composition preserved"
+    },
+    "component_table": [
+      {
+        "name": "upi_revenue",
+        "label": "UPI revenue (verified channel)",
+        "kind": "revenue",
+        "status": "available",
+        "value_inr": 115579,
+        "fact_ids": [
+          "f_59a281118f8d"
+        ],
+        "note": "Monthly equivalent of the observed UPI window (source-verified)."
+      },
+      {
+        "name": "cash_revenue_declared",
+        "label": "Declared cash revenue",
+        "kind": "revenue",
+        "status": "estimated",
+        "value_inr": 90000,
+        "fact_ids": [
+          "f_c5815e3e5039"
+        ],
+        "note": "Merchant-declared; corroboration shown separately."
+      },
+      {
+        "name": "cash_revenue_corroborated",
+        "label": "Cash revenue corroborated by khata (estimate)",
+        "kind": "revenue",
+        "status": "missing",
+        "value_inr": 0,
+        "fact_ids": [],
+        "note": ""
+      },
+      {
+        "name": "other_digital_revenue",
+        "label": "Other digital revenue",
+        "kind": "revenue",
+        "status": "missing",
+        "value_inr": null,
+        "fact_ids": [],
+        "note": ""
+      },
+      {
+        "name": "rent",
+        "label": "Rent",
+        "kind": "cost",
+        "status": "missing",
+        "value_inr": null,
+        "fact_ids": [],
+        "note": ""
+      },
+      {
+        "name": "wages",
+        "label": "Wages",
+        "kind": "cost",
+        "status": "missing",
+        "value_inr": null,
+        "fact_ids": [],
+        "note": ""
+      },
+      {
+        "name": "utilities",
+        "label": "Utilities",
+        "kind": "cost",
+        "status": "missing",
+        "value_inr": null,
+        "fact_ids": [],
+        "note": ""
+      },
+      {
+        "name": "other_opex",
+        "label": "Other operating expenses",
+        "kind": "cost",
+        "status": "missing",
+        "value_inr": null,
+        "fact_ids": [],
+        "note": ""
+      },
+      {
+        "name": "supplier_dues",
+        "label": "Supplier credit / dues outstanding",
+        "kind": "balance",
+        "status": "missing",
+        "value_inr": null,
+        "fact_ids": [],
+        "note": ""
+      },
+      {
+        "name": "receivables",
+        "label": "Receivables outstanding",
+        "kind": "balance",
+        "status": "missing",
+        "value_inr": null,
+        "fact_ids": [],
+        "note": ""
+      },
+      {
+        "name": "cash_in_hand",
+        "label": "Cash-in-hand per khata running balance",
+        "kind": "balance",
+        "status": "missing",
+        "value_inr": null,
+        "fact_ids": [],
+        "note": ""
+      },
+      {
+        "name": "debt_service",
+        "label": "Existing debt service (monthly)",
+        "kind": "cost",
+        "status": "available",
+        "value_inr": 4500,
+        "fact_ids": [
+          "f_df0b5fac9b53"
+        ],
+        "note": ""
+      },
+      {
+        "name": "inventory_purchases",
+        "label": "Inventory purchases (monthly)",
+        "kind": "cost",
+        "status": "missing",
+        "value_inr": null,
+        "fact_ids": [],
+        "note": ""
+      },
+      {
+        "name": "cogs_estimate",
+        "label": "COGS estimate",
+        "kind": "cost",
+        "status": "estimated",
+        "value_inr": 113068,
+        "fact_ids": [
+          "f_59a281118f8d",
+          "f_c5815e3e5039"
+        ],
+        "note": "Fallback: 55% of revenue (illustrative placeholder, not lender policy)."
+      }
+    ],
+    "scenarios": {
+      "status": "insufficient_evidence",
+      "missing": [
+        "rent",
+        "wages",
+        "utilities"
+      ],
+      "note": "Essential inputs missing; no point-estimate cash flow is produced. Missing evidence is not weak finances.",
+      "scenarios": {}
+    },
+    "repayment_capacity": {
+      "status": "insufficient_evidence",
+      "missing": [
+        "rent",
+        "wages",
+        "utilities"
+      ],
+      "indicative_principal_inr": null,
+      "assumptions": [
+        "illustrative placeholders, not lender policy"
+      ]
+    },
+    "reconciliation": {
+      "merchant_id": "DEMO01",
+      "data_inconsistencies": [
+        {
+          "id": "disc_1",
+          "type": "unexplained_sales_gap",
+          "field": "monthly_sales_inr",
+          "fact_ids": [
+            "f_ea28a7176d08",
+            "f_34d97b5e5b5b",
+            "f_59a281118f8d",
+            "f_c5815e3e5039"
+          ],
+          "compared": {
+            "declared_monthly_inr": 200000,
+            "upi_30d_monthly_inr": 114755,
+            "upi_90d_monthly_inr": 115579,
+            "observed_range_inr": [
+              114755,
+              115579
+            ],
+            "declared_cash_monthly_inr": 90000,
+            "khata_monthly_estimate_inr": null,
+            "khata_estimate_is_derived": false
+          },
+          "difference": 84421,
+          "periods": {
+            "declared": {
+              "start": null,
+              "end": null,
+              "unknown": true
+            },
+            "upi_30d": {
+              "start": "2026-11-16",
+              "end": "2026-12-15",
+              "unknown": false
+            },
+            "upi_90d": {
+              "start": "2026-09-17",
+              "end": "2026-12-15",
+              "unknown": false
+            }
+          },
+          "explanation": "Declared monthly sales \u20b9200,000 exceed the observed UPI range \u20b9114,755\u2013\u20b9115,579 by \u20b984,421. Supported by evidence: \u20b90; unverified remainder: \u20b984,421. Cash above UPI is normal for merchants; this flags an evidence gap, not fraud.",
+          "resolution_status": "open",
+          "needs_followup": true,
+          "supported_amount_inr": 0,
+          "unsupported_amount_inr": 84421
+        }
+      ],
+      "missing_information": [
+        {
+          "field": "inventory_purchase_inr",
+          "reason": "monthly stock/inventory spend not yet provided"
+        },
+        {
+          "field": "rent_inr",
+          "reason": "rent not yet provided"
+        },
+        {
+          "field": "wages_inr",
+          "reason": "wages not yet provided"
+        },
+        {
+          "field": "utilities_inr",
+          "reason": "utilities not yet provided"
+        }
+      ],
+      "potential_risks": [
+        {
+          "type": "repayment_history",
+          "severity": "medium",
+          "reason": "Past 12 months: 3 late and 0 missed instalment(s).",
+          "fact_ids": [
+            "f_66db15d9a080",
+            "f_2aaa3407cffc",
+            "f_ddd78e57ee33"
+          ]
+        }
+      ],
+      "extraction_issues": [],
+      "unresolved_declarations": [
+        {
+          "field": "monthly_sales_inr",
+          "fact_id": "f_ea28a7176d08",
+          "value": 200000,
+          "reason": "self-reported; not corroborated by documents or platform data"
+        },
+        {
+          "field": "cash_sales_inr",
+          "fact_id": "f_c5815e3e5039",
+          "value": 90000,
+          "reason": "self-reported; not corroborated by documents or platform data"
+        }
+      ]
+    },
+    "dimensions": {
+      "financial_condition": {
+        "status": "insufficient_evidence",
+        "detail": "Essential cash-flow inputs missing.",
+        "missing": [
+          "rent",
+          "wages",
+          "utilities"
+        ]
+      },
+      "evidence_completeness": {
+        "status": "low",
+        "present": [
+          "upi_revenue",
+          "cash_revenue_declared"
+        ],
+        "missing": [
+          "inventory_purchases",
+          "rent",
+          "wages",
+          "utilities"
+        ],
+        "note": "Missing evidence is not weak finances."
+      },
+      "extraction_quality": {
+        "status": "no_documents",
+        "detail": "No document facts in ledger."
+      },
+      "reconciliation_status": {
+        "status": "open_items",
+        "open_discrepancies": 1,
+        "by_resolution": {
+          "open": 1
+        },
+        "missing_information_items": 4
+      },
+      "repayment_capacity": {
+        "status": "insufficient_evidence",
+        "available_for_new_debt_inr": null,
+        "indicative_principal_inr": null,
+        "assumptions": [
+          "illustrative placeholders, not lender policy"
+        ]
+      },
+      "existing_obligations": {
+        "monthly_service_inr": 4500,
+        "service_basis": "verified_repayment_records",
+        "supplier_dues_monthly_outflow_inr": 0,
+        "supplier_dues_source": null,
+        "receivables_inr": null,
+        "late_count_12m": 3,
+        "missed_count_12m": 0,
+        "declared_existing_debt_inr": null,
+        "detail": "Declared outstanding debt (`existing_debt_inr`) is a total balance, not an instalment \u2014 it is reported, never subtracted monthly. Monthly debt service uses the larger of verified EMI and declared instalment; supplier dues due within the credit window are an outflow spread over that window. Receivables are shown for information only; they are NOT counted as cash available for debt service."
+      }
+    },
+    "assumptions": [
+      "Inventory purchases and earlier supplier-credit repayment are separate events; purchases are not treated as consumption.",
+      "illustrative placeholders, not lender policy"
+    ],
+    "lender_note": "Decision support only. This memo reports facts, flags and an indicative range computed from stated assumptions. The lender makes the final decision.",
+    "synthetic_note": "All underlying data is synthetic. Capacity figures use illustrative placeholder assumptions, not lender policy. No validated prediction accuracy is claimed."
+  },
+  "after_documents": {
+    "merchant_id": "DEMO01",
+    "merchant_name": "Ravi Kirana Stores",
+    "shop_type": "Kirana store",
+    "city": "Bengaluru",
+    "version": "after_documents",
+    "generated_at": "2026-12-19T14:02:53+00:00",
+    "upi_trend": {
+      "days": 90,
+      "weeks": 14,
+      "weekly_total_median_inr": 26857.1,
+      "weekly_total_mad_inr": 212.68,
+      "weekly_cv_pct": 0.8,
+      "trend_last4w_vs_prior4w_pct": 0.2,
+      "weekday_median_daily_inr": {
+        "3": 3667.0,
+        "4": 3667.0,
+        "5": 4217.05,
+        "6": 4767.1,
+        "0": 3300.3,
+        "1": 3667.0,
+        "2": 3667.0
+      },
+      "peak_weekday": 6,
+      "method": "ISO-week totals, median/MAD; same-weekday composition preserved"
+    },
+    "component_table": [
+      {
+        "name": "upi_revenue",
+        "label": "UPI revenue (verified channel)",
+        "kind": "revenue",
+        "status": "available",
+        "value_inr": 115579,
+        "fact_ids": [
+          "f_59a281118f8d"
+        ],
+        "note": "Monthly equivalent of the observed UPI window (source-verified)."
+      },
+      {
+        "name": "cash_revenue_declared",
+        "label": "Declared cash revenue",
+        "kind": "revenue",
+        "status": "estimated",
+        "value_inr": 90000,
+        "fact_ids": [
+          "f_ec6c365ed3df"
+        ],
+        "note": "Merchant-declared; corroboration shown separately."
+      },
+      {
+        "name": "cash_revenue_corroborated",
+        "label": "Cash revenue corroborated by khata (estimate)",
+        "kind": "revenue",
+        "status": "estimated",
+        "value_inr": 40393,
+        "fact_ids": [
+          "f_ca2be9a1ff20"
+        ],
+        "note": "Derived monthly estimate from khata receipts (document-supported, labelled derived \u2014 not verified)."
+      },
+      {
+        "name": "other_digital_revenue",
+        "label": "Other digital revenue",
+        "kind": "revenue",
+        "status": "missing",
+        "value_inr": null,
+        "fact_ids": [],
+        "note": ""
+      },
+      {
+        "name": "rent",
+        "label": "Rent",
+        "kind": "cost",
+        "status": "estimated",
+        "value_inr": 12000,
+        "fact_ids": [
+          "f_2820040fb734"
+        ],
+        "note": "Self-reported or document-extracted; not platform-verified."
+      },
+      {
+        "name": "wages",
+        "label": "Wages",
+        "kind": "cost",
+        "status": "estimated",
+        "value_inr": 18000,
+        "fact_ids": [
+          "f_eba103464ece"
+        ],
+        "note": "Self-reported or document-extracted; not platform-verified."
+      },
+      {
+        "name": "utilities",
+        "label": "Utilities",
+        "kind": "cost",
+        "status": "estimated",
+        "value_inr": 3500,
+        "fact_ids": [
+          "f_d7236993b6d2"
+        ],
+        "note": "Self-reported or document-extracted; not platform-verified."
+      },
+      {
+        "name": "other_opex",
+        "label": "Other operating expenses",
+        "kind": "cost",
+        "status": "missing",
+        "value_inr": null,
+        "fact_ids": [],
+        "note": ""
+      },
+      {
+        "name": "supplier_dues",
+        "label": "Supplier credit / dues outstanding",
+        "kind": "balance",
+        "status": "estimated",
+        "value_inr": 40000,
+        "fact_ids": [
+          "f_6af569662ce7"
+        ],
+        "note": "Self-reported or document-extracted; not platform-verified."
+      },
+      {
+        "name": "receivables",
+        "label": "Receivables outstanding",
+        "kind": "balance",
+        "status": "estimated",
+        "value_inr": 6000,
+        "fact_ids": [
+          "f_d3da600282d5"
+        ],
+        "note": "Self-reported or document-extracted; not platform-verified."
+      },
+      {
+        "name": "cash_in_hand",
+        "label": "Cash-in-hand per khata running balance",
+        "kind": "balance",
+        "status": "estimated",
+        "value_inr": 13350,
+        "fact_ids": [
+          "f_afece7e12f8a"
+        ],
+        "note": "Khata running balance = cash-in-hand. It is an asset-ish buffer, NEVER a supplier due or a monthly cost."
+      },
+      {
+        "name": "debt_service",
+        "label": "Existing debt service (monthly)",
+        "kind": "cost",
+        "status": "available",
+        "value_inr": 4500,
+        "fact_ids": [
+          "f_df0b5fac9b53"
+        ],
+        "note": ""
+      },
+      {
+        "name": "inventory_purchases",
+        "label": "Inventory purchases (monthly)",
+        "kind": "cost",
+        "status": "estimated",
+        "value_inr": 70000,
+        "fact_ids": [
+          "f_cd71fc90702f"
+        ],
+        "note": "Declared monthly purchases; documentary evidence partial. 1 invoice(s) with unknown period excluded \u2014 a single invoice is not a monthly cost."
+      },
+      {
+        "name": "cogs_estimate",
+        "label": "COGS estimate",
+        "kind": "cost",
+        "status": "estimated",
+        "value_inr": 70000,
+        "fact_ids": [
+          "f_cd71fc90702f"
+        ],
+        "note": "Purchases used as COGS proxy (turnover assumed); consumption is not measured."
+      }
+    ],
+    "scenarios": {
+      "status": "ok",
+      "missing": [],
+      "scenarios": {
+        "conservative": {
+          "revenue_inr": 115579,
+          "cash_included_inr": 0,
+          "document_supported_cash_inr": 0,
+          "cash_basis": "verified UPI revenue only; no declared or document-estimated cash counted",
+          "free_cash_flow_inr": 12079
+        },
+        "base": {
+          "revenue_inr": 180776,
+          "cash_included_inr": 65196,
+          "document_supported_cash_inr": 40393,
+          "cash_basis": "khata-supported cash \u20b940,393 (derived estimate, document-supported) + uncorroborated declared cash net of 50% haircut (illustrative placeholder)",
+          "free_cash_flow_inr": 77276
+        },
+        "upside": {
+          "revenue_inr": 205579,
+          "cash_included_inr": 90000,
+          "document_supported_cash_inr": 40393,
+          "cash_basis": "full declared cash + other digital revenue (document-supported portion included)",
+          "free_cash_flow_inr": 102079
+        }
+      },
+      "opex_missing_fields": [
+        "other_opex"
+      ],
+      "note": "Ranges, not point promises. Conservative counts verified UPI revenue only; document-supported cash is a labelled derived estimate counted in base and upside. Missing rent/wages/utilities make the flow insufficient_evidence \u2014 missing opex is never treated as zero."
+    },
+    "repayment_capacity": {
+      "status": "no_headroom",
+      "conservative_fcf_inr": 12079,
+      "existing_obligations_inr": 4500,
+      "supplier_dues_monthly_outflow_inr": 40000,
+      "total_monthly_obligations_inr": 44500,
+      "safety_buffer_pct": 20.0,
+      "available_for_new_debt_inr": 0,
+      "indicative_principal_inr": {
+        "low": 0,
+        "high": 0
+      },
+      "assumptions": [
+        "illustrative placeholders, not lender policy",
+        "dues \u20b940,000 spread over 30-day credit window -> ~\u20b940,000/month outflow."
+      ]
+    },
+    "reconciliation": {
+      "merchant_id": "DEMO01",
+      "data_inconsistencies": [
+        {
+          "id": "disc_1",
+          "type": "unexplained_sales_gap",
+          "field": "monthly_sales_inr",
+          "fact_ids": [
+            "f_ea28a7176d08",
+            "f_34d97b5e5b5b",
+            "f_59a281118f8d",
+            "f_ec6c365ed3df",
+            "f_ca2be9a1ff20"
+          ],
+          "compared": {
+            "declared_monthly_inr": 200000,
+            "upi_30d_monthly_inr": 114755,
+            "upi_90d_monthly_inr": 115579,
+            "observed_range_inr": [
+              114755,
+              115579
+            ],
+            "declared_cash_monthly_inr": 90000,
+            "khata_monthly_estimate_inr": 40393,
+            "khata_estimate_is_derived": true
+          },
+          "difference": 84421,
+          "periods": {
+            "declared": {
+              "start": null,
+              "end": null,
+              "unknown": true
+            },
+            "upi_30d": {
+              "start": "2026-11-16",
+              "end": "2026-12-15",
+              "unknown": false
+            },
+            "upi_90d": {
+              "start": "2026-09-17",
+              "end": "2026-12-15",
+              "unknown": false
+            }
+          },
+          "explanation": "Declared monthly sales \u20b9200,000 exceed the observed UPI range \u20b9114,755\u2013\u20b9115,579 by \u20b984,421. Supported by evidence: \u20b940,393; unverified remainder: \u20b944,028. Cash above UPI is normal for merchants; this flags an evidence gap, not fraud.",
+          "resolution_status": "partially_explained",
+          "needs_followup": true,
+          "supported_amount_inr": 40393,
+          "unsupported_amount_inr": 44028
+        },
+        {
+          "id": "disc_2",
+          "type": "unexplained_supplier_dues",
+          "field": "supplier_dues_inr",
+          "fact_ids": [
+            "f_6af569662ce7",
+            "f_8cf73dc14958"
+          ],
+          "compared": {
+            "declared_dues_inr": 40000,
+            "invoice_outstanding_total_inr": 18000,
+            "khata_cash_in_hand_inr": 13350,
+            "khata_is_not_a_supplier_due": true
+          },
+          "difference": 22000,
+          "periods": {
+            "declared": {
+              "start": null,
+              "end": null,
+              "unknown": true
+            }
+          },
+          "explanation": "Declared supplier dues \u20b940,000 vs invoice outstanding \u20b918,000. (Khata balance \u20b913,350 is cash-in-hand, not a supplier due.)",
+          "resolution_status": "partially_explained",
+          "needs_followup": true,
+          "supported_amount_inr": 18000,
+          "unsupported_amount_inr": 22000
+        }
+      ],
+      "missing_information": [
+        {
+          "field": "inventory_purchase_inr",
+          "reason": "1 supplier invoice(s) have unknown billing period; they cannot be compared to a monthly stock-spend figure and are NOT treated as monthly cost"
+        },
+        {
+          "field": "invoice_period",
+          "reason": "invoice doc_a6df453e259e has no stated billing period; it is a single purchase, not a monthly cost"
+        }
+      ],
+      "potential_risks": [
+        {
+          "type": "repayment_history",
+          "severity": "medium",
+          "reason": "Past 12 months: 3 late and 0 missed instalment(s).",
+          "fact_ids": [
+            "f_66db15d9a080",
+            "f_2aaa3407cffc",
+            "f_ddd78e57ee33"
+          ]
+        }
+      ],
+      "extraction_issues": [],
+      "unresolved_declarations": [
+        {
+          "field": "monthly_sales_inr",
+          "fact_id": "f_ea28a7176d08",
+          "value": 200000,
+          "reason": "self-reported; not corroborated by documents or platform data"
+        },
+        {
+          "field": "cash_sales_inr",
+          "fact_id": "f_ec6c365ed3df",
+          "value": 90000,
+          "reason": "self-reported; not corroborated by documents or platform data"
+        },
+        {
+          "field": "inventory_purchase_inr",
+          "fact_id": "f_cd71fc90702f",
+          "value": 70000,
+          "reason": "self-reported; not corroborated by documents or platform data"
+        },
+        {
+          "field": "rent_inr",
+          "fact_id": "f_2820040fb734",
+          "value": 12000,
+          "reason": "self-reported; not corroborated by documents or platform data"
+        },
+        {
+          "field": "wages_inr",
+          "fact_id": "f_eba103464ece",
+          "value": 18000,
+          "reason": "self-reported; not corroborated by documents or platform data"
+        },
+        {
+          "field": "utilities_inr",
+          "fact_id": "f_d7236993b6d2",
+          "value": 3500,
+          "reason": "self-reported; not corroborated by documents or platform data"
+        },
+        {
+          "field": "supplier_dues_inr",
+          "fact_id": "f_6af569662ce7",
+          "value": 40000,
+          "reason": "self-reported; not corroborated by documents or platform data"
+        },
+        {
+          "field": "receivables_inr",
+          "fact_id": "f_d3da600282d5",
+          "value": 6000,
+          "reason": "self-reported; not corroborated by documents or platform data"
+        },
+        {
+          "field": "existing_debt_inr",
+          "fact_id": "f_bd309399d93b",
+          "value": 54000,
+          "reason": "self-reported; not corroborated by documents or platform data"
+        },
+        {
+          "field": "supplier_credit_days",
+          "fact_id": "f_f66591c5cd8a",
+          "value": 30,
+          "reason": "self-reported; not corroborated by documents or platform data"
+        },
+        {
+          "field": "requested_amount_inr",
+          "fact_id": "f_2c7c0082c1f0",
+          "value": 50000,
+          "reason": "self-reported; not corroborated by documents or platform data"
+        }
+      ]
+    },
+    "dimensions": {
+      "financial_condition": {
+        "status": "stable",
+        "conservative_fcf_inr": 12079,
+        "conservative_margin_pct": 10.5,
+        "detail": "Based on the conservative scenario (verified UPI revenue only; no declared or estimated cash)."
+      },
+      "evidence_completeness": {
+        "status": "high",
+        "present": [
+          "upi_revenue",
+          "cash_revenue_declared",
+          "inventory_purchases",
+          "rent",
+          "wages",
+          "utilities"
+        ],
+        "missing": [],
+        "note": "Missing evidence is not weak finances."
+      },
+      "extraction_quality": {
+        "status": "good",
+        "mean_confidence": 0.76,
+        "open_extraction_issues": 0,
+        "detail": "Extraction quality is separate from credit risk."
+      },
+      "reconciliation_status": {
+        "status": "partially_explained",
+        "open_discrepancies": 2,
+        "by_resolution": {
+          "partially_explained": 2
+        },
+        "missing_information_items": 2
+      },
+      "repayment_capacity": {
+        "status": "no_headroom",
+        "available_for_new_debt_inr": 0,
+        "indicative_principal_inr": {
+          "low": 0,
+          "high": 0
+        },
+        "assumptions": [
+          "illustrative placeholders, not lender policy",
+          "dues \u20b940,000 spread over 30-day credit window -> ~\u20b940,000/month outflow."
+        ]
+      },
+      "existing_obligations": {
+        "monthly_service_inr": 4500,
+        "service_basis": "verified_repayment_records",
+        "supplier_dues_monthly_outflow_inr": 40000,
+        "supplier_dues_source": "merchant_declared",
+        "receivables_inr": 6000,
+        "late_count_12m": 3,
+        "missed_count_12m": 0,
+        "declared_existing_debt_inr": 54000,
+        "detail": "Declared outstanding debt (`existing_debt_inr`) is a total balance, not an instalment \u2014 it is reported, never subtracted monthly. Monthly debt service uses the larger of verified EMI and declared instalment; supplier dues due within the credit window are an outflow spread over that window. Receivables are shown for information only; they are NOT counted as cash available for debt service."
+      }
+    },
+    "assumptions": [
+      "Inventory purchases and earlier supplier-credit repayment are separate events; purchases are not treated as consumption.",
+      "illustrative placeholders, not lender policy",
+      "dues \u20b940,000 spread over 30-day credit window -> ~\u20b940,000/month outflow."
+    ],
+    "lender_note": "Decision support only. This memo reports facts, flags and an indicative range computed from stated assumptions. The lender makes the final decision.",
+    "synthetic_note": "All underlying data is synthetic. Capacity figures use illustrative placeholder assumptions, not lender policy. No validated prediction accuracy is claimed."
+  }
+}
