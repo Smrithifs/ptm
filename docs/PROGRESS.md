@@ -44,3 +44,18 @@
   risks, unresolved declarations.
 - tests: +test_reconciliation.py (12). Suite: 99 passed.
 - Open: khata credit column treated as receipts proxy (documented assumption).
+
+## M4 — Financial analysis + credit intelligence
+- Added ai/cashflow.py: component table (available/estimated/missing + fact ids),
+  conservative/base/upside scenarios (conservative excludes unverified cash),
+  insufficient_evidence instead of point estimates, weekday-aware UPI trend
+  (ISO-week median/MAD, last-4w vs prior-4w).
+- Added ai/capacity.py: EMI math (verified roundtrip), obligations grossed up by
+  safety buffer, indicative principal range, all defaults in CapacityConfig
+  labelled illustrative; six separate dimensions, no composite score.
+- Rewrote ai/credit_memo.py: build_memo over ledger+merchant, diff_memos with
+  name-keyed component paths and fact-id tracing.
+- Fixed a real double-count: debt service was subtracted in scenario FCF AND as
+  an obligation; now FCF is pre-debt-service and capacity subtracts once.
+- tests: rewrote test_memo.py (10 tests). Changed tests vs old suite (see final
+  report). Suite: 68 passed.

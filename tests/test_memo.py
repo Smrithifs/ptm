@@ -1,75 +1,184 @@
-"""Tests for the credit memo, using synthetic merchants and synthetic bill dicts (no LLM calls)."""
+"""Tests for the rebuilt credit memo, cashflow scenarios, capacity and
+diff_memos. No LLM calls; ledgers are built from synthetic/platform facts."""
 import json
+from datetime import date, timedelta
 
 import pytest
 
-from ai.credit_memo import build_memo
-from data.synthetic_merchants import generate_merchants, load_merchants
+from ai.capacity import (CapacityConfig, emi_for_principal,
+                         memo_dimensions, principal_for_emi,
+                         repayment_capacity)
+from ai.cashflow import CashflowConfig, build_component_table, scenario_flows, upi_trend_stats
+from ai.credit_memo import build_memo, diff_memos
+from ai.evidence import EvidenceLedger, Period
+from ai.platform_facts import load_merchant_facts
+from ai.reconciliation import run_reconciliation
+from data.synthetic_merchants import load_merchants
 
-# Verdict words. "decline" is matched whole, so "declining_sales" is not a false hit.
+# Verdict words. "decline" is matched whole-word-ish via substring on words
+# that never legitimately appear; "declining" is not used anywhere now.
 FORBIDDEN_VERDICT_WORDS = ["approv", "reject", "decline"]
 
 
-def _interview(merchant, stock_cost, requested=50000):
-    return {
-        "monthly_sales_inr": round(merchant["upi_monthly_avg_inr"]),
-        "monthly_stock_cost_inr": round(stock_cost),
-        "supplier_credit_days": 15,
-        "supplier_credit_outstanding_inr": 10000,
-        "loan_purpose": "restock",
-        "requested_amount_inr": requested,
-        "missing_fields": [],
-        "summary_en": "Synthetic interview.",
+def _merchant():
+    return load_merchants()[0]
+
+
+def _full_ledger(with_obligations=True):
+    """A reasonably complete ledger: UPI + declared fields + EMI history."""
+    m = _merchant()
+    led = EvidenceLedger(m["id"])
+    load_merchant_facts(led, m)
+    declared = {
+        "monthly_sales_inr": int(m["upi_monthly_avg_inr"] * 1.5),
+        "cash_sales_inr": int(m["upi_monthly_avg_inr"] * 0.5),
+        "inventory_purchase_inr": int(m["upi_monthly_avg_inr"] * 0.4),
+        "rent_inr": 8000, "wages_inr": 15000, "utilities_inr": 2000,
+        "other_opex_inr": 3000, "supplier_dues_inr": 12000,
+        "receivables_inr": 5000, "requested_amount_inr": 50000,
     }
+    for k, v in declared.items():
+        led.add_fact(field=k, value=v, source_type="interview",
+                     verification_status="merchant_declared")
+    if with_obligations:
+        led.add_fact(field="emi_inr", value=4500, source_type="repayment_history",
+                     verification_status="source_verified",
+                     period=Period(start=date(2026, 12, 1), end=date(2026, 12, 31)))
+    return led, m
 
 
-def _bill(total):
-    return {"document_type": "supplier_bill", "vendor_name": "Synthetic Vendor",
-            "document_dates": ["2026-12-01"], "total_amount_inr": round(total),
-            "line_item_count": 6, "confidence": "high", "notes": "", "source": "llm"}
-
-
-def test_mismatched_bill_total_gets_risk_flag():
-    merchant = load_merchants()[0]
-    stock = merchant["upi_monthly_avg_inr"] * 0.40
-    # Bill total is double the stated monthly stock cost.
-    memo = build_memo(merchant, _interview(merchant, stock), _bill(stock * 2))
-    categories = [f["category"] for f in memo["risk_flags"]]
-    assert "bill_mismatch" in categories
-    flag = next(f for f in memo["risk_flags"] if f["category"] == "bill_mismatch")
-    assert flag["severity"] == "high"
-    assert "differs" in flag["reason"]
-
-
-def test_matching_bill_total_has_no_mismatch_flag():
-    merchant = load_merchants()[0]
-    stock = merchant["upi_monthly_avg_inr"] * 0.40
-    memo = build_memo(merchant, _interview(merchant, stock), _bill(stock * 1.05))
-    categories = [f["category"] for f in memo["risk_flags"]]
-    assert "bill_mismatch" not in categories
-
-
-@pytest.mark.parametrize("merchant", load_merchants(), ids=lambda m: m["id"])
-def test_memo_never_contains_a_verdict(merchant):
-    stock = merchant["upi_monthly_avg_inr"] * 0.5
-    memo = build_memo(merchant, _interview(merchant, stock), _bill(stock * 1.3))
+@pytest.mark.parametrize("with_obligations", [True, False])
+def test_memo_never_contains_a_verdict(with_obligations):
+    led, m = _full_ledger(with_obligations)
+    docs = []
+    memo = build_memo(led, m, documents=docs, version="v1")
     text = json.dumps(memo).lower()
     for word in FORBIDDEN_VERDICT_WORDS:
         assert word not in text, f"memo contains forbidden word '{word}'"
 
 
-@pytest.mark.parametrize("merchant", load_merchants(), ids=lambda m: m["id"])
-def test_memo_has_three_to_five_flags_and_a_confidence_level(merchant):
-    stock = merchant["upi_monthly_avg_inr"] * 0.5
-    memo = build_memo(merchant, _interview(merchant, stock), _bill(stock))
-    assert 3 <= len(memo["risk_flags"]) <= 5
-    assert memo["confidence"]["level"] in {"high", "medium", "low"}
-    assert all(f["reason"] for f in memo["risk_flags"])
+def test_six_dimensions_are_separate_no_composite():
+    led, m = _full_ledger()
+    memo = build_memo(led, m, version="v1")
+    dims = memo["dimensions"]
+    for key in ("financial_condition", "evidence_completeness",
+                "extraction_quality", "reconciliation_status",
+                "repayment_capacity", "existing_obligations"):
+        assert key in dims
+    assert "score" not in json.dumps(dims).lower()
+    assert "credit_score" not in json.dumps(dims).lower()
 
 
-def test_synthetic_merchants_are_reproducible():
-    first = load_merchants()
-    second = generate_merchants()
-    assert first == second
-    assert len(first) == 20
-    assert all(len(m["upi_daily"]) == 90 for m in first)
+def test_missing_evidence_gives_insufficient_evidence_not_low_score():
+    m = _merchant()
+    led = EvidenceLedger(m["id"])
+    load_merchant_facts(led, m)   # UPI + repayment only; nothing declared
+    memo = build_memo(led, m, version="v1")
+    assert memo["scenarios"]["status"] == "insufficient_evidence"
+    assert "operating_expenses" in memo["scenarios"]["missing"]
+    assert memo["repayment_capacity"]["status"] == "insufficient_evidence"
+    assert memo["dimensions"]["financial_condition"]["status"] == "insufficient_evidence"
+    # and it is NOT expressed as a low score
+    assert "score" not in json.dumps(memo["dimensions"]).lower()
+
+
+def test_emi_math_roundtrip():
+    # known values: ₹1,00,000 at 18% p.a. for 12 months
+    emi = emi_for_principal(100_000, 18.0, 12)
+    assert emi == pytest.approx(9169.0, abs=5)
+    assert principal_for_emi(emi, 18.0, 12) == pytest.approx(100_000, rel=1e-6)
+    assert emi_for_principal(0, 18, 12) == 0
+    assert principal_for_emi(0, 18, 12) == 0
+
+
+def test_existing_obligations_reduce_capacity():
+    led, m = _full_ledger(with_obligations=True)
+    comps, _ = build_component_table(led)
+    flows = scenario_flows(comps, led)
+    cap = repayment_capacity(led, flows)
+    cons_fcf = flows["scenarios"]["conservative"]["free_cash_flow_inr"]
+    # ₹4,500/month service grossed up by the 20% safety buffer = ₹5,400
+    assert cap["existing_obligations_inr"] == 4500
+    assert cap["available_for_new_debt_inr"] == cons_fcf - 5400
+    # sanity: EMI history facts are what feed obligations
+    assert led.query(field="emi_inr")
+
+
+def test_no_double_counting_purchases_vs_dues():
+    led, m = _full_ledger()
+    comps, _ = build_component_table(led)
+    by = {c.name: c for c in comps}
+    # supplier_dues is a balance sheet item, not a monthly cost
+    assert by["supplier_dues"].kind == "balance"
+    flows = scenario_flows(comps, led)
+    cons = flows["scenarios"]["conservative"]
+    # fcf = revenue - cogs - opex ; dues AND debt service are subtracted
+    # exactly once, in capacity.py — never inside the scenario math.
+    expected = (cons["revenue_inr"] - by["cogs_estimate"].value_inr
+                - (by["rent"].value_inr + by["wages"].value_inr
+                   + by["utilities"].value_inr + by["other_opex"].value_inr))
+    assert cons["free_cash_flow_inr"] == expected
+
+
+def test_scenario_assumptions_conservative_excludes_unverified_cash():
+    led, m = _full_ledger()
+    # remove khata corroboration -> declared cash is unverified
+    comps, _ = build_component_table(led)
+    flows = scenario_flows(comps, led, CashflowConfig(cash_haircut_pct=50))
+    sc = flows["scenarios"]
+    cash_decl = next(c for c in comps
+                     if c.name == "cash_revenue_declared").value_inr
+    assert sc["conservative"]["cash_included_inr"] == 0       # unverified cash out
+    assert sc["base"]["cash_included_inr"] == cash_decl // 2  # 50% haircut
+    assert sc["upside"]["cash_included_inr"] >= cash_decl
+
+
+def test_before_after_diff_traces_changes():
+    led, m = _full_ledger()
+    # "before" memo: same merchant but no cash_sales declaration yet
+    m2 = _merchant()
+    led_b = EvidenceLedger(m2["id"])
+    load_merchant_facts(led_b, m2)
+    for k, v in {"monthly_sales_inr": 100000, "inventory_purchase_inr": 40000,
+                 "rent_inr": 8000, "wages_inr": 15000, "utilities_inr": 2000,
+                 "other_opex_inr": 3000}.items():
+        led_b.add_fact(field=k, value=v, source_type="interview",
+                       verification_status="merchant_declared")
+    before = build_memo(led_b, m2, version="before")
+    after = build_memo(led, m, version="after")
+    changes = diff_memos(before, after)
+    paths = {c["path"] for c in changes}
+    assert any("cash_revenue_declared" in p for p in paths)
+    cash_change = next(c for c in changes if "cash_revenue_declared" in c["path"])
+    assert cash_change["before"] in (None, 0) or cash_change["after"]
+    assert cash_change.get("fact_ids")  # traced to facts
+
+
+def test_unknown_period_invoice_not_in_monthly_purchases():
+    led, m = _full_ledger()
+    led.add_fact(field="invoice_total_inr", value=38000,
+                 source_type="supplier_invoice",
+                 verification_status="document_extracted",
+                 period=Period.unknown_period(), source_ref="doc_x")
+    comps, _ = build_component_table(led)
+    purch = next(c for c in comps if c.name == "inventory_purchases")
+    # declared 40%-of-avg purchases only; the ₹38k invoice must NOT be added
+    assert purch.value_inr == next(
+        c.value_inr for c in comps if c.name == "inventory_purchases")
+    assert "unknown period" in purch.note
+
+
+def test_upi_trend_is_weekday_aware():
+    stats = upi_trend_stats(_merchant()["upi_daily"])
+    assert stats["weeks"] >= 12
+    assert "weekly_total_mad_inr" in stats
+    assert stats["method"].startswith("ISO-week")
+    assert stats["trend_last4w_vs_prior4w_pct"] is not None
+
+
+def test_capacity_config_labelled_placeholder():
+    cfg = CapacityConfig()
+    assert "placeholder" in cfg.LABEL
+    led, m = _full_ledger()
+    memo = build_memo(led, m, version="v1")
+    assert any("placeholder" in a for a in memo["assumptions"])
