@@ -361,8 +361,11 @@ def _result_to_facts(result: dict, merchant_id: str, doc_ref: str) -> list[Fact]
                      ("invoice_subtotal_inr", result.get("subtotal_inr")),
                      ("invoice_tax_inr", result.get("tax_inr")),
                      ("invoice_amount_paid_inr", result.get("amount_paid_inr")),
-                     ("invoice_amount_outstanding_inr", result.get("amount_outstanding_inr")),
-                     ("supplier_dues_inr", result.get("amount_outstanding_inr"))):
+                     ("invoice_amount_outstanding_inr",
+                      result.get("amount_outstanding_inr"))):
+            # NOTE: invoice outstanding is evidence ABOUT supplier_dues_inr;
+            # it is never written into that field directly (would shadow the
+            # merchant's declaration in _latest lookups).
             add(f, v)
     if dtype == "khata":
         add("khata_outstanding_inr", result.get("outstanding_inr"))

@@ -154,7 +154,8 @@ def _rule_sales_gap(ledger, report, cfg, seq):
 
     # --- gap exists: how much is explained by cash declarations + khata?
     cash = _latest(ledger, "cash_sales_inr")
-    khata_facts = _money_facts(ledger, "khata_credit_total_inr")
+    # khata debit column = money in (receipts); credit = money out.
+    khata_facts = _money_facts(ledger, "khata_debit_total_inr")
     khata_est = None
     khata_fact_id = None
     if khata_facts:

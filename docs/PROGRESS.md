@@ -73,3 +73,22 @@
 - KN templates: several are English placeholders marked TODO-kn (native review
   needed); HI templates are first-draft. Documented in code + README pending.
 - tests: +test_interview.py (12). Suite: 80 passed.
+
+## M6 — Persistence, UI, demo mode, synthetic data
+- ai/store.py: SQLite (cases, turns, facts, documents, memo_versions,
+  lender_notes, decisions, append-only audit_log); ledger save/restore verified.
+- data/synthetic_merchants.py: extended all merchants (cash sales, supplier
+  ledger, receivables, opex, obligations, stress-correlated repayment) +
+  hand-crafted DEMO01 (kirana, Bengaluru) matching the spec scenario.
+- scripts/make_demo_docs.py: Pillow-rendered invoice + khata PNGs in
+  demo_assets/ with matching recorded extractions in demo_data/extractions/.
+- ui/merchant.py + ui/lender.py + thin app.py: role selector labelled as
+  convenience-not-access-control; offline demo banner; chat interview with
+  don't-know button, record->transcribe->confirm voice; doc upload with
+  per-fact confirm; lender view has evidence table w/ provenance, components,
+  scenarios, six dimensions, memo snapshots + diff, notes, human decision.
+- Fixed real bug: invoice outstanding was written into supplier_dues_inr,
+  shadowing the merchant declaration.
+- Aligned khata convention: debit=money in (receipts), credit=money out;
+  reconciliation uses khata_debit_total_inr for cash corroboration.
+- tests: +test_data.py (4). Suite: 84 passed.

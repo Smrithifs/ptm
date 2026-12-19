@@ -38,7 +38,7 @@ def _declared(led, field, value, status="merchant_declared", **kw):
 
 
 def _khata(led, credit_total, days=14, start=date(2026, 12, 1)):
-    return led.add_fact(field="khata_credit_total_inr", value=credit_total,
+    return led.add_fact(field="khata_debit_total_inr", value=credit_total,
                         source_type="khata", verification_status="document_extracted",
                         period=Period(start=start, end=start + timedelta(days=days - 1)))
 

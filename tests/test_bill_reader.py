@@ -79,7 +79,9 @@ def test_invoice_single_date_is_unknown_period(tmp_path, monkeypatch):
     assert fields["invoice_total_inr"].value == 34000
     assert fields["invoice_total_inr"].verification_status == "document_extracted"
     assert fields["invoice_total_inr"].extraction_method == "llm_vision"
-    assert fields["supplier_dues_inr"].value == 14000
+    assert fields["invoice_amount_outstanding_inr"].value == 14000
+    # invoice outstanding must NOT shadow the declared supplier_dues field
+    assert "supplier_dues_inr" not in fields
     assert fields["vendor_name"].value == "Sharma Traders"
     # invoice must NOT produce a monthly inventory purchase fact
     assert "inventory_purchase_inr" not in fields

@@ -1,0 +1,31 @@
+{
+  "document_type": "supplier_invoice",
+  "raw": {
+    "vendor_name": "Sharma Traders",
+    "invoice_number": "INV-1042",
+    "invoice_date": "2026-12-10",
+    "billing_period": null,
+    "line_items": [
+      {
+        "description": "Rice 25kg",
+        "qty": 10,
+        "unit_price_inr": 3000,
+        "line_total_inr": 30000
+      },
+      {
+        "description": "Cooking Oil 1L",
+        "qty": 20,
+        "unit_price_inr": 200,
+        "line_total_inr": 4000
+      }
+    ],
+    "subtotal_inr": 34000,
+    "tax_inr": 4000,
+    "grand_total_inr": 38000,
+    "amount_paid_inr": 20000,
+    "amount_outstanding_inr": 18000,
+    "payment_status": "part_paid",
+    "confidence": "high",
+    "notes": "Single purchase invoice; no billing period stated."
+  }
+}
