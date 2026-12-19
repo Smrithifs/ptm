@@ -111,3 +111,16 @@
 - docs/PILOT_DESIGN.md: modes, OIDC+dev_fake auth, SQLAlchemy/Alembic schema,
   Principal-first repos, PlatformDataProvider + uploaded_statement policy,
   consent gate, quotas, CLI admin. Demo mode untouched.
+
+## Pilot Phase A — S1+S2
+- S1: pilot package (config fail-closed, db engine, Core models, identity,
+  policy, repo) + Alembic 0001 (up/down tested on SQLite). sqlalchemy
+  2.0.59 / alembic 1.20.1 pinned (pilot-only deps).
+- S2: services (ensure_user/bootstrap-admin rule, profile, consents,
+  submit/unshare, lender_queue with consent-gated contact), scripts/admin.py
+  CLI (bootstrap-admin, create-org, invite-lender, assign-case,
+  set-account-status, list-audit/users/orgs). Invitations: sha256 hash,
+  7-day expiry, single-use, email-match.
+- lender list_cases now enforces assigned/org-wide visibility (was leaking
+  all org-shared cases). Merchant contact gated by contact_sharing consent.
+- 122 tests green.

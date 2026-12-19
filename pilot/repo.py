@@ -118,6 +118,18 @@ class Repo:
                target_type="user", target_id=user_id,
                detail={"status": status})
 
+    def platform_admin_exists(self) -> bool:
+        return self.s.execute(
+            select(m.users.c.user_id)
+            .where(m.users.c.role_family == "platform_admin")
+            .limit(1)).first() is not None
+
+    def user_display(self, user_id: str) -> tuple[str, str]:
+        row = self.s.execute(
+            select(m.users.c.name, m.users.c.email)
+            .where(m.users.c.user_id == user_id)).first()
+        return (row[0] or "", row[1] or "") if row else ("", "")
+
     def list_users(self, actor: Principal) -> list[dict]:
         if actor.role_family != "platform_admin":
             from pilot.policy import Forbidden
@@ -178,6 +190,26 @@ class Repo:
             raise NotFound("Organisation")
         return dict(row)
 
+    def get_shareable_org(self, org_id: str) -> dict:
+        """Minimal public view of an ACTIVE org — used when a merchant picks
+        a share target. No member data exposed."""
+        row = self.s.execute(select(m.organisations.c.organisation_id,
+                                    m.organisations.c.name,
+                                    m.organisations.c.type,
+                                    m.organisations.c.status)
+                             .where(m.organisations.c.organisation_id == org_id,
+                                    m.organisations.c.status == "active")
+                             ).mappings().first()
+        if not row:
+            raise NotFound("Organisation")
+        return dict(row)
+
+    def list_shareable_orgs(self) -> list[dict]:
+        return [dict(r) for r in self.s.execute(
+            select(m.organisations.c.organisation_id, m.organisations.c.name,
+                   m.organisations.c.type)
+            .where(m.organisations.c.status == "active")).mappings()]
+
     def list_organisations(self, actor: Principal) -> list[dict]:
         if actor.role_family == "platform_admin":
             return [dict(r) for r in self.s.execute(select(m.organisations))
@@ -211,13 +243,21 @@ class Repo:
                            .values(role=role, org_wide=org_wide,
                                    status="active"))
             return {**dict(existing), "role": role, "org_wide": org_wide}
+        return self._insert_membership(org_id, user_id, role, org_wide,
+                                       actor=actor)
+
+    def _insert_membership(self, org_id: str, user_id: str, role: str,
+                           org_wide: bool, actor: Principal | None = None,
+                           audit: bool = True) -> dict:
         vals = dict(membership_id=str(__import__("uuid").uuid4()),
                     organisation_id=org_id, user_id=user_id, role=role,
                     org_wide=org_wide, status="active", created_at=_now())
         self.s.execute(m.memberships.insert().values(**vals))
-        _audit(self.s, actor, "membership_added",
-               target_type="membership", target_id=vals["membership_id"],
-               org_id=org_id, detail={"user_id": user_id, "role": role})
+        if audit:
+            _audit(self.s, actor, "membership_added",
+                   target_type="membership",
+                   target_id=vals["membership_id"], org_id=org_id,
+                   detail={"user_id": user_id, "role": role})
         return vals
 
     def list_members(self, actor: Principal, org_id: str) -> list[dict]:
@@ -280,8 +320,16 @@ class Repo:
         if principal.role_family not in {"lender", "org_admin"}:
             from pilot.policy import Forbidden
             raise Forbidden("This account type cannot accept this invitation.")
-        self.add_membership(principal, inv["organisation_id"],
-                            principal.user_id, inv["proposed_role"])
+        # The invitation itself is the authorisation — the invitee is not
+        # (yet) an org member, so bypass the admin membership path.
+        existing = self.s.execute(
+            select(m.memberships).where(
+                m.memberships.c.organisation_id == inv["organisation_id"],
+                m.memberships.c.user_id == principal.user_id)).mappings().first()
+        if not existing:
+            self._insert_membership(inv["organisation_id"], principal.user_id,
+                                    inv["proposed_role"], org_wide=False,
+                                    actor=principal)
         self.s.execute(update(m.invitations)
                        .where(m.invitations.c.invitation_id
                               == inv["invitation_id"])
@@ -386,11 +434,20 @@ class Repo:
 
     def get_case(self, principal: Principal, case_id: str) -> dict:
         c = self._visible_case(principal, case_id)
-        if principal.role_family == "merchant" and c.get("merchant_id"):
+        if c.get("merchant_id"):
             prof = self.s.execute(select(m.merchant_profiles).where(
                 m.merchant_profiles.c.merchant_id == c["merchant_id"])
                 ).mappings().first()
-            c["merchant_profile"] = dict(prof) if prof else None
+            if prof:
+                p = dict(prof)
+                # merchant contact is consent-gated for non-owner viewers
+                if not (principal.role_family == "merchant"
+                        and c["owner_user_id"] == principal.user_id):
+                    if not self.has_consent(c["owner_user_id"],
+                                            "contact_sharing",
+                                            case_id=case_id):
+                        p.pop("contact", None)
+                c["merchant_profile"] = p
         return c
 
     def list_cases(self, principal: Principal) -> list[dict]:
@@ -406,9 +463,18 @@ class Repo:
         org_ids = list(principal.memberships)
         if not org_ids:
             return []
-        return [dict(r) for r in self.s.execute(
+        rows = [dict(r) for r in self.s.execute(
             select(m.cases).where(m.cases.c.shared_with_org_id.in_(org_ids))
             .order_by(m.cases.c.updated_at.desc())).mappings()]
+        # apply the same visibility rule as _visible_case: org_admin sees
+        # all org cases; a lender sees assigned cases or all if org_wide.
+        out = []
+        for c in rows:
+            mem = principal.memberships.get(c["shared_with_org_id"], {})
+            if mem.get("role") == "org_admin" or mem.get("org_wide") \
+                    or c.get("assigned_lender_user_id") == principal.user_id:
+                out.append(c)
+        return out
 
     def update_case(self, principal: Principal, case_id: str,
                     **fields) -> dict:
@@ -443,8 +509,7 @@ class Repo:
         if principal.role_family != "merchant" or c["owner_user_id"] \
                 != principal.user_id:
             raise NotFound("Case")
-        org = self.get_organisation(principal, org_id)
-        # org must be active and accept shares (any active org in pilot)
+        org = self.get_shareable_org(org_id)
         self.s.execute(update(m.cases).where(m.cases.c.case_id == case_id)
                        .values(shared_with_org_id=org_id,
                                sharing_consent_id=consent["consent_id"],
