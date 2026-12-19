@@ -25,7 +25,12 @@ Edit `.env`:
 
 - `LLM_PROVIDER`: `gemini`, `openai`, `anthropic` or `mock`.
 - `LLM_API_KEY`: your key (live mode only). Never committed; `.env` is git-ignored.
-- `LLM_MODEL`, `LLM_MAX_TOKENS`: optional overrides.
+- `LLM_MODEL`: optional override for the provider model ID. Defaults live in
+  `ai/llm.py` (`DEFAULT_MODELS`) and were **not re-verified against live
+  provider docs** in this environment — set `LLM_MODEL` explicitly if your
+  provider rejects them. Check a live key with `python scripts/live_check.py`
+  (never run in tests; prints provider, model ID and pass/fail only).
+- `LLM_MAX_TOKENS`: optional override.
 
 ## Run
 
