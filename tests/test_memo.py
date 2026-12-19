@@ -140,12 +140,13 @@ def test_existing_obligations_reduce_capacity():
     cons_fcf = flows["scenarios"]["conservative"]["free_cash_flow_inr"]
     oblig = cap["total_monthly_obligations_inr"]
     # debt service ₹4,500 (verified EMI) + supplier dues ₹12,000 with no
-    # declared credit days -> assumed payable within ~30 days -> ₹12,000/mo
+    # declared credit days -> all dues treated as arrears (conservative),
+    # cleared over 3 months -> ₹4,000/mo
     assert cap["existing_obligations_inr"] == 4500
-    assert cap["supplier_dues_monthly_outflow_inr"] == 12_000
-    assert oblig == 16_500
+    assert cap["supplier_dues_monthly_outflow_inr"] == 4_000
+    assert oblig == 8_500
     # obligations grossed up by the 20% safety buffer
-    assert cap["available_for_new_debt_inr"] == cons_fcf - int(16_500 * 1.2)
+    assert cap["available_for_new_debt_inr"] == cons_fcf - int(8_500 * 1.2)
     assert led.query(field="emi_inr")
 
 
@@ -157,12 +158,13 @@ def test_raising_dues_or_declared_instalment_lowers_capacity():
     flows = scenario_flows(comps, led)
     base = repayment_capacity(led, flows)
 
-    # raise declared dues -> lower available
+    # raise declared dues -> lower available (still all-arrears: no credit
+    # days declared, so ₹60,000/3 = ₹20,000/mo)
     led.supersede(led.latest("supplier_dues_inr").id, value=60_000)
     comps2, _ = build_component_table(led)
     flows2 = scenario_flows(comps2, led)
     raised = repayment_capacity(led, flows2)
-    assert raised["supplier_dues_monthly_outflow_inr"] == 60_000
+    assert raised["supplier_dues_monthly_outflow_inr"] == 20_000
     assert (raised["available_for_new_debt_inr"]
             < base["available_for_new_debt_inr"])
 
@@ -182,6 +184,80 @@ def test_raising_dues_or_declared_instalment_lowers_capacity():
         flows["scenarios"]["conservative"]["revenue_inr"]
     assert flows3["scenarios"]["conservative"]["free_cash_flow_inr"] == \
         flows["scenarios"]["conservative"]["free_cash_flow_inr"]
+
+
+def _obligations_only(dues, purchases, credit_days):
+    """Minimal ledger for the dues float/arrears rule."""
+    led = EvidenceLedger("t")
+    if purchases is not None:
+        led.add_fact(field="inventory_purchase_inr", value=purchases,
+                     source_type="interview",
+                     verification_status="merchant_declared")
+    if credit_days is not None:
+        led.add_fact(field="supplier_credit_days", value=credit_days,
+                     source_type="interview",
+                     verification_status="merchant_declared")
+    if dues is not None:
+        led.add_fact(field="supplier_dues_inr", value=dues,
+                     source_type="interview",
+                     verification_status="merchant_declared")
+    return led
+
+
+def test_dues_within_normal_float_no_reduction():
+    """Dues covered by the expected float (purchases x days / 30) reduce
+    capacity by NOTHING — supplier credit is timing, not an outflow."""
+    # purchases 70,000/mo, 30-day credit -> float 70,000; dues 40,000 < float
+    led = _obligations_only(dues=40_000, purchases=70_000, credit_days=30)
+    oblig = existing_obligations(led)
+    assert oblig["supplier_dues_expected_float_inr"] == 70_000
+    assert oblig["supplier_dues_arrears_inr"] == 0
+    assert oblig["supplier_dues_monthly_outflow_inr"] == 0
+    # and purchases are NOT subtracted again anywhere
+    assert oblig["monthly_purchases_inr"] == 70_000
+
+
+def test_dues_arrears_reduce_by_arrears_over_months():
+    """Dues above the float: only the arrears, spread over the clearance
+    window, reduce capacity."""
+    # float = 70,000*30/30 = 70,000; dues 100,000 -> arrears 30,000 -> /3
+    led = _obligations_only(dues=100_000, purchases=70_000, credit_days=30)
+    oblig = existing_obligations(led)
+    assert oblig["supplier_dues_arrears_inr"] == 30_000
+    assert oblig["supplier_dues_monthly_outflow_inr"] == 10_000
+    # longer credit window -> bigger float -> smaller arrears
+    led2 = _obligations_only(dues=100_000, purchases=70_000, credit_days=60)
+    oblig2 = existing_obligations(led2)
+    assert oblig2["supplier_dues_expected_float_inr"] == 140_000
+    assert oblig2["supplier_dues_arrears_inr"] == 0
+    assert oblig2["supplier_dues_monthly_outflow_inr"] == 0
+
+
+def test_dues_unknown_terms_conservative_and_labelled():
+    """Missing purchases or credit days -> ALL dues are arrears and the
+    note carries the 'normal credit terms unknown' assumption."""
+    for kwargs in ({"dues": 40_000, "purchases": None, "credit_days": 30},
+                   {"dues": 40_000, "purchases": 70_000, "credit_days": None},
+                   {"dues": 40_000, "purchases": None, "credit_days": None}):
+        oblig = existing_obligations(_obligations_only(**kwargs))
+        assert oblig["supplier_dues_expected_float_inr"] is None
+        assert oblig["supplier_dues_arrears_inr"] == 40_000
+        assert oblig["supplier_dues_monthly_outflow_inr"] == 13_333  # 40k/3
+        assert "normal credit terms unknown" in oblig["dues_outflow_note"]
+
+
+def test_purchases_and_dues_never_both_subtracted():
+    """Regression guard: the float is never subtracted AND purchases are a
+    cost — the only dues-related reduction is arrears/clearance_months."""
+    led = _obligations_only(dues=40_000, purchases=70_000, credit_days=30)
+    oblig = existing_obligations(led)
+    # arrears = 0 -> zero reduction; purchases appear only as information
+    assert oblig["supplier_dues_monthly_outflow_inr"] == 0
+    # with arrears present the reduction equals arrears/months exactly
+    led2 = _obligations_only(dues=130_000, purchases=70_000, credit_days=30)
+    oblig2 = existing_obligations(led2)
+    assert oblig2["supplier_dues_arrears_inr"] == 60_000
+    assert oblig2["supplier_dues_monthly_outflow_inr"] == 20_000
 
 
 def test_no_double_counting_purchases_vs_dues():

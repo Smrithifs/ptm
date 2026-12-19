@@ -24,6 +24,7 @@ class CapacityConfig:
     annual_rate_pct: float = 18.0       # illustrative interest rate
     tenure_months: int = 12             # illustrative tenure
     indicative_low_factor: float = 0.7  # low end of the indicative principal range
+    dues_clearance_months: int = 3      # months allowed to clear supplier arrears
     LABEL: str = "illustrative placeholders, not lender policy"
 
 
@@ -68,11 +69,16 @@ def existing_obligations(ledger: EvidenceLedger,
       single loan is never double-counted but extra declared burden is not
       understated. `existing_debt_inr` is a TOTAL outstanding balance, not an
       instalment, and is never subtracted monthly.
-    - supplier dues outflow: outstanding dues due within the supplier credit
-      window are an outflow spread over that window:
-          monthly_outflow = dues * 30 / credit_days   (credit_days > 0)
-      With no credit (0 days) or undeclared credit days the full outstanding
-      stock is assumed payable within ~30 days (conservative, disclosed).
+    - supplier arrears: in steady state supplier credit is TIMING, not an
+      extra outflow — monthly purchases already carry the cost. The normal
+      float is expected_float = monthly_purchases x credit_days / 30 and
+      only the excess of dues over that float is arrears:
+          arrears = max(0, dues - expected_float)
+          monthly_reduction = arrears / dues_clearance_months
+      If purchases or credit days are unknown, ALL dues are treated as
+      arrears (conservative) and the result is labelled
+      "assumption: normal credit terms unknown". The float itself is
+      never subtracted — purchases are already a cost.
     """
     cfg = config or CapacityConfig()
     emi_facts = ledger.query(field="emi_inr")
@@ -106,19 +112,30 @@ def existing_obligations(ledger: EvidenceLedger,
         dues_fact_ids = [f.id for f in doc_out_facts]
     credit_f = _latest(ledger, "supplier_credit_days")
     credit_days = credit_f.value if credit_f else None
+    purch_f = (_latest(ledger, "inventory_purchase_inr")
+               or _latest(ledger, "monthly_stock_cost_inr"))
+    monthly_purchases = purch_f.value if purch_f else None
     if dues_value:
-        if credit_days is None:
-            dues_outflow = dues_value      # assume payable within ~30 days
-            dues_note = ("supplier credit days not declared; outstanding dues "
-                         "assumed payable within ~30 days (conservative).")
-        elif credit_days <= 0:
-            dues_outflow = dues_value      # no credit: due on receipt
-            dues_note = "no supplier credit; outstanding dues due immediately."
+        terms_known = (credit_days is not None and monthly_purchases is not None)
+        if terms_known:
+            expected_float = monthly_purchases * credit_days / 30
+            arrears = max(0, dues_value - expected_float)
+            float_note = (f"normal float ~₹{expected_float:,.0f} "
+                          f"(₹{monthly_purchases:,}/mo purchases x "
+                          f"{credit_days}-day credit / 30)")
         else:
-            dues_outflow = int(round(dues_value * 30 / credit_days))
-            dues_note = (f"dues ₹{dues_value:,} spread over {credit_days}-day "
-                         f"credit window -> ~₹{dues_outflow:,}/month outflow.")
+            expected_float = None
+            arrears = dues_value
+            float_note = ("assumption: normal credit terms unknown — all "
+                          "outstanding dues treated as arrears (conservative).")
+        dues_outflow = int(round(arrears / cfg.dues_clearance_months)) \
+            if arrears else 0
+        dues_note = (f"supplier dues ₹{dues_value:,}; {float_note}; "
+                     f"arrears ₹{arrears:,.0f} cleared over "
+                     f"{cfg.dues_clearance_months} months -> "
+                     f"~₹{dues_outflow:,}/month reduction.")
     else:
+        expected_float = arrears = None
         dues_outflow, dues_note = 0, ""
 
     late = sum(1 for f in ledger.query(field="repayment_status")
@@ -143,6 +160,12 @@ def existing_obligations(ledger: EvidenceLedger,
         "supplier_dues_value_inr": dues_value or None,
         "supplier_dues_source": dues_source if dues_value else None,
         "supplier_credit_days": credit_days,
+        "monthly_purchases_inr": monthly_purchases,
+        "supplier_dues_expected_float_inr": (
+            int(round(expected_float)) if expected_float is not None else None),
+        "supplier_dues_arrears_inr": (
+            int(round(arrears)) if arrears is not None else None),
+        "dues_clearance_months": cfg.dues_clearance_months,
         "dues_outflow_note": dues_note,
         "receivables_inr": receivables.value if receivables else None,
         "receivables_note": ("Receivables are shown for information only; they "
@@ -152,9 +175,9 @@ def existing_obligations(ledger: EvidenceLedger,
         "note": ("Declared outstanding debt (`existing_debt_inr`) is a total "
                  "balance, not an instalment — it is reported, never "
                  "subtracted monthly. Monthly debt service uses the larger of "
-                 "verified EMI and declared instalment; supplier dues due "
-                 "within the credit window are an outflow spread over that "
-                 "window."),
+                 "verified EMI and declared instalment; supplier credit is "
+                 "timing — only arrears above the normal float reduce "
+                 "capacity, spread over the clearance window."),
     }
 
 
@@ -213,7 +236,7 @@ def repayment_capacity(ledger: EvidenceLedger, flows: dict[str, Any],
             f"EMI tenor {cfg.tenure_months} months at {cfg.annual_rate_pct:.0f}% "
             f"p.a. illustrative; safety buffer {cfg.safety_buffer_pct:.0f}% over "
             f"total monthly obligations (debt service ₹{service:,} + supplier "
-            f"dues outflow ₹{dues_outflow:,}).",
+            f"arrears ₹{dues_outflow:,}/mo).",
             "Indicative range only — not a credit offer or decision.",
         ],
     }
@@ -297,7 +320,14 @@ def memo_dimensions(ledger: EvidenceLedger, comps: list[Component],
           "service_basis": oblig["service_basis"],
           "supplier_dues_monthly_outflow_inr":
               oblig["supplier_dues_monthly_outflow_inr"],
+          "supplier_dues_value_inr": oblig["supplier_dues_value_inr"],
+          "supplier_dues_expected_float_inr":
+              oblig["supplier_dues_expected_float_inr"],
+          "supplier_dues_arrears_inr": oblig["supplier_dues_arrears_inr"],
           "supplier_dues_source": oblig["supplier_dues_source"],
+          "monthly_purchases_inr": oblig["monthly_purchases_inr"],
+          "dues_clearance_months": oblig["dues_clearance_months"],
+          "dues_outflow_note": oblig["dues_outflow_note"],
           "receivables_inr": oblig["receivables_inr"],
           "late_count_12m": oblig["late_count_12m"],
           "missed_count_12m": oblig["missed_count_12m"],

@@ -53,7 +53,9 @@ def test_full_demo_merchant_to_lender_decision(app):
     assert not app.exception, app.exception
     body = _html(app)
     assert "Sales are higher than the evidence shows" in body
-    assert "No room shown yet" in body
+    # supplier credit is timing, not an outflow: dues within the normal
+    # float no longer zero out capacity -> indicative range is shown
+    assert "₹45,000 to ₹70,000" in body
 
 
 def test_lender_empty_state_opens_sample_case(app):

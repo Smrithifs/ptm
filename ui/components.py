@@ -144,7 +144,7 @@ def capacity_khata(memo: dict) -> None:
     rows = [("head", "Each month", "₹"),
             ("", "Left after costs, verified sales only", inr(fcf)),
             ("", "Loan instalments", inr(-emi)),
-            ("", "Supplier dues falling due", inr(-dues)),
+            ("", "Supplier arrears (monthly)", inr(-dues)),
             ("", f"Safety buffer, {cap['safety_buffer_pct']:.0f}%", inr(-buffer_)),
             ("total", "Available for a new instalment" if left > 0 else "Short by",
              inr(abs(left)))]
@@ -266,8 +266,12 @@ def dimensions(memo: dict) -> None:
         ("Agreement", rec["status"], f"{rec['open_discrepancies']} difference(s) still open"),
         ("Room to repay", d["repayment_capacity"]["status"],
          f"{inr(avail)} a month for a new instalment" if avail is not None else "Cannot be worked out yet"),
-        ("Existing obligations", "", f"{inr(ob['monthly_service_inr'])} a month in instalments, "
-         f"{ob['late_count_12m']} late and {ob['missed_count_12m']} missed in 12 months"),
+        ("Existing obligations", "", f"{inr(ob['monthly_service_inr'])} a month in instalments"
+         + (f"; supplier dues {inr(ob.get('supplier_dues_value_inr'))}, "
+            f"normal float {inr(ob.get('supplier_dues_expected_float_inr'))}, "
+            f"arrears {inr(ob.get('supplier_dues_arrears_inr'))}"
+            if ob.get("supplier_dues_value_inr") else "")
+         + f"; {ob['late_count_12m']} late and {ob['missed_count_12m']} missed in 12 months"),
     ]
     html('<div class="bc-rows">' + "".join(
         f'<div class="bc-row"><span>{a}</span><span class="state bc-state-{_TONE.get(s, "")}">'

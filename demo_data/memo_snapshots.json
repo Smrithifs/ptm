@@ -5,7 +5,7 @@
     "shop_type": "Kirana store",
     "city": "Bengaluru",
     "version": "before_cash_sales",
-    "generated_at": "2026-12-19T14:02:53+00:00",
+    "generated_at": "2026-12-19T23:48:05+00:00",
     "upi_trend": {
       "days": 90,
       "weeks": 14,
@@ -33,7 +33,7 @@
         "status": "available",
         "value_inr": 115579,
         "fact_ids": [
-          "f_59a281118f8d"
+          "f_d12f1d0d4574"
         ],
         "note": "Monthly equivalent of the observed UPI window (source-verified)."
       },
@@ -134,7 +134,7 @@
         "status": "available",
         "value_inr": 4500,
         "fact_ids": [
-          "f_df0b5fac9b53"
+          "f_a847e6b961b5"
         ],
         "note": ""
       },
@@ -154,7 +154,7 @@
         "status": "estimated",
         "value_inr": 63568,
         "fact_ids": [
-          "f_59a281118f8d"
+          "f_d12f1d0d4574"
         ],
         "note": "Fallback: 55% of revenue (illustrative placeholder, not lender policy)."
       }
@@ -189,9 +189,9 @@
           "type": "unexplained_sales_gap",
           "field": "monthly_sales_inr",
           "fact_ids": [
-            "f_ea28a7176d08",
-            "f_34d97b5e5b5b",
-            "f_59a281118f8d"
+            "f_405298dbbbd0",
+            "f_a99a492c82b7",
+            "f_d12f1d0d4574"
           ],
           "compared": {
             "declared_monthly_inr": 200000,
@@ -258,9 +258,9 @@
           "severity": "medium",
           "reason": "Past 12 months: 3 late and 0 missed instalment(s).",
           "fact_ids": [
-            "f_66db15d9a080",
-            "f_2aaa3407cffc",
-            "f_ddd78e57ee33"
+            "f_445d4c58d241",
+            "f_76eaa40c3df0",
+            "f_3251e97a0dde"
           ]
         }
       ],
@@ -268,7 +268,7 @@
       "unresolved_declarations": [
         {
           "field": "monthly_sales_inr",
-          "fact_id": "f_ea28a7176d08",
+          "fact_id": "f_405298dbbbd0",
           "value": 200000,
           "reason": "self-reported; not corroborated by documents or platform data"
         }
@@ -322,12 +322,18 @@
         "monthly_service_inr": 4500,
         "service_basis": "verified_repayment_records",
         "supplier_dues_monthly_outflow_inr": 0,
+        "supplier_dues_value_inr": null,
+        "supplier_dues_expected_float_inr": null,
+        "supplier_dues_arrears_inr": null,
         "supplier_dues_source": null,
+        "monthly_purchases_inr": null,
+        "dues_clearance_months": 3,
+        "dues_outflow_note": "",
         "receivables_inr": null,
         "late_count_12m": 3,
         "missed_count_12m": 0,
         "declared_existing_debt_inr": null,
-        "detail": "Declared outstanding debt (`existing_debt_inr`) is a total balance, not an instalment \u2014 it is reported, never subtracted monthly. Monthly debt service uses the larger of verified EMI and declared instalment; supplier dues due within the credit window are an outflow spread over that window. Receivables are shown for information only; they are NOT counted as cash available for debt service."
+        "detail": "Declared outstanding debt (`existing_debt_inr`) is a total balance, not an instalment \u2014 it is reported, never subtracted monthly. Monthly debt service uses the larger of verified EMI and declared instalment; supplier credit is timing \u2014 only arrears above the normal float reduce capacity, spread over the clearance window. Receivables are shown for information only; they are NOT counted as cash available for debt service."
       }
     },
     "assumptions": [
@@ -343,7 +349,7 @@
     "shop_type": "Kirana store",
     "city": "Bengaluru",
     "version": "after_cash_sales",
-    "generated_at": "2026-12-19T14:02:53+00:00",
+    "generated_at": "2026-12-19T23:48:05+00:00",
     "upi_trend": {
       "days": 90,
       "weeks": 14,
@@ -371,7 +377,7 @@
         "status": "available",
         "value_inr": 115579,
         "fact_ids": [
-          "f_59a281118f8d"
+          "f_d12f1d0d4574"
         ],
         "note": "Monthly equivalent of the observed UPI window (source-verified)."
       },
@@ -382,7 +388,7 @@
         "status": "estimated",
         "value_inr": 90000,
         "fact_ids": [
-          "f_c5815e3e5039"
+          "f_7779f2d7f212"
         ],
         "note": "Merchant-declared; corroboration shown separately."
       },
@@ -474,7 +480,7 @@
         "status": "available",
         "value_inr": 4500,
         "fact_ids": [
-          "f_df0b5fac9b53"
+          "f_a847e6b961b5"
         ],
         "note": ""
       },
@@ -494,8 +500,8 @@
         "status": "estimated",
         "value_inr": 113068,
         "fact_ids": [
-          "f_59a281118f8d",
-          "f_c5815e3e5039"
+          "f_d12f1d0d4574",
+          "f_7779f2d7f212"
         ],
         "note": "Fallback: 55% of revenue (illustrative placeholder, not lender policy)."
       }
@@ -530,10 +536,10 @@
           "type": "unexplained_sales_gap",
           "field": "monthly_sales_inr",
           "fact_ids": [
-            "f_ea28a7176d08",
-            "f_34d97b5e5b5b",
-            "f_59a281118f8d",
-            "f_c5815e3e5039"
+            "f_405298dbbbd0",
+            "f_a99a492c82b7",
+            "f_d12f1d0d4574",
+            "f_7779f2d7f212"
           ],
           "compared": {
             "declared_monthly_inr": 200000,
@@ -596,9 +602,9 @@
           "severity": "medium",
           "reason": "Past 12 months: 3 late and 0 missed instalment(s).",
           "fact_ids": [
-            "f_66db15d9a080",
-            "f_2aaa3407cffc",
-            "f_ddd78e57ee33"
+            "f_445d4c58d241",
+            "f_76eaa40c3df0",
+            "f_3251e97a0dde"
           ]
         }
       ],
@@ -606,13 +612,13 @@
       "unresolved_declarations": [
         {
           "field": "monthly_sales_inr",
-          "fact_id": "f_ea28a7176d08",
+          "fact_id": "f_405298dbbbd0",
           "value": 200000,
           "reason": "self-reported; not corroborated by documents or platform data"
         },
         {
           "field": "cash_sales_inr",
-          "fact_id": "f_c5815e3e5039",
+          "fact_id": "f_7779f2d7f212",
           "value": 90000,
           "reason": "self-reported; not corroborated by documents or platform data"
         }
@@ -666,12 +672,18 @@
         "monthly_service_inr": 4500,
         "service_basis": "verified_repayment_records",
         "supplier_dues_monthly_outflow_inr": 0,
+        "supplier_dues_value_inr": null,
+        "supplier_dues_expected_float_inr": null,
+        "supplier_dues_arrears_inr": null,
         "supplier_dues_source": null,
+        "monthly_purchases_inr": null,
+        "dues_clearance_months": 3,
+        "dues_outflow_note": "",
         "receivables_inr": null,
         "late_count_12m": 3,
         "missed_count_12m": 0,
         "declared_existing_debt_inr": null,
-        "detail": "Declared outstanding debt (`existing_debt_inr`) is a total balance, not an instalment \u2014 it is reported, never subtracted monthly. Monthly debt service uses the larger of verified EMI and declared instalment; supplier dues due within the credit window are an outflow spread over that window. Receivables are shown for information only; they are NOT counted as cash available for debt service."
+        "detail": "Declared outstanding debt (`existing_debt_inr`) is a total balance, not an instalment \u2014 it is reported, never subtracted monthly. Monthly debt service uses the larger of verified EMI and declared instalment; supplier credit is timing \u2014 only arrears above the normal float reduce capacity, spread over the clearance window. Receivables are shown for information only; they are NOT counted as cash available for debt service."
       }
     },
     "assumptions": [
@@ -687,7 +699,7 @@
     "shop_type": "Kirana store",
     "city": "Bengaluru",
     "version": "after_documents",
-    "generated_at": "2026-12-19T14:02:53+00:00",
+    "generated_at": "2026-12-19T23:48:05+00:00",
     "upi_trend": {
       "days": 90,
       "weeks": 14,
@@ -715,7 +727,7 @@
         "status": "available",
         "value_inr": 115579,
         "fact_ids": [
-          "f_59a281118f8d"
+          "f_d12f1d0d4574"
         ],
         "note": "Monthly equivalent of the observed UPI window (source-verified)."
       },
@@ -726,7 +738,7 @@
         "status": "estimated",
         "value_inr": 90000,
         "fact_ids": [
-          "f_ec6c365ed3df"
+          "f_5518bdec454a"
         ],
         "note": "Merchant-declared; corroboration shown separately."
       },
@@ -737,7 +749,7 @@
         "status": "estimated",
         "value_inr": 40393,
         "fact_ids": [
-          "f_ca2be9a1ff20"
+          "f_b651c34b6a84"
         ],
         "note": "Derived monthly estimate from khata receipts (document-supported, labelled derived \u2014 not verified)."
       },
@@ -757,7 +769,7 @@
         "status": "estimated",
         "value_inr": 12000,
         "fact_ids": [
-          "f_2820040fb734"
+          "f_676bd11e35c8"
         ],
         "note": "Self-reported or document-extracted; not platform-verified."
       },
@@ -768,7 +780,7 @@
         "status": "estimated",
         "value_inr": 18000,
         "fact_ids": [
-          "f_eba103464ece"
+          "f_95831d2c9552"
         ],
         "note": "Self-reported or document-extracted; not platform-verified."
       },
@@ -779,7 +791,7 @@
         "status": "estimated",
         "value_inr": 3500,
         "fact_ids": [
-          "f_d7236993b6d2"
+          "f_7d4b794417da"
         ],
         "note": "Self-reported or document-extracted; not platform-verified."
       },
@@ -799,7 +811,7 @@
         "status": "estimated",
         "value_inr": 40000,
         "fact_ids": [
-          "f_6af569662ce7"
+          "f_0afdf67a8cb5"
         ],
         "note": "Self-reported or document-extracted; not platform-verified."
       },
@@ -810,7 +822,7 @@
         "status": "estimated",
         "value_inr": 6000,
         "fact_ids": [
-          "f_d3da600282d5"
+          "f_81f81f6774e4"
         ],
         "note": "Self-reported or document-extracted; not platform-verified."
       },
@@ -821,7 +833,7 @@
         "status": "estimated",
         "value_inr": 13350,
         "fact_ids": [
-          "f_afece7e12f8a"
+          "f_7d443dfe413d"
         ],
         "note": "Khata running balance = cash-in-hand. It is an asset-ish buffer, NEVER a supplier due or a monthly cost."
       },
@@ -832,7 +844,7 @@
         "status": "available",
         "value_inr": 4500,
         "fact_ids": [
-          "f_df0b5fac9b53"
+          "f_a847e6b961b5"
         ],
         "note": ""
       },
@@ -843,7 +855,7 @@
         "status": "estimated",
         "value_inr": 70000,
         "fact_ids": [
-          "f_cd71fc90702f"
+          "f_04f0a81040c0"
         ],
         "note": "Declared monthly purchases; documentary evidence partial. 1 invoice(s) with unknown period excluded \u2014 a single invoice is not a monthly cost."
       },
@@ -854,7 +866,7 @@
         "status": "estimated",
         "value_inr": 70000,
         "fact_ids": [
-          "f_cd71fc90702f"
+          "f_04f0a81040c0"
         ],
         "note": "Purchases used as COGS proxy (turnover assumed); consumption is not measured."
       }
@@ -885,26 +897,29 @@
           "free_cash_flow_inr": 102079
         }
       },
+      "observed_revenue_basis": "platform_verified",
       "opex_missing_fields": [
         "other_opex"
       ],
-      "note": "Ranges, not point promises. Conservative counts verified UPI revenue only; document-supported cash is a labelled derived estimate counted in base and upside. Missing rent/wages/utilities make the flow insufficient_evidence \u2014 missing opex is never treated as zero."
+      "note": "Ranges, not point promises. Conservative counts verified UPI revenue only; document-supported cash is a labelled derived estimate counted in base and upside. Missing rent/wages/utilities make the flow insufficient_evidence \u2014 missing opex is never treated as zero. "
     },
     "repayment_capacity": {
-      "status": "no_headroom",
+      "status": "indicative_range",
       "conservative_fcf_inr": 12079,
       "existing_obligations_inr": 4500,
-      "supplier_dues_monthly_outflow_inr": 40000,
-      "total_monthly_obligations_inr": 44500,
+      "supplier_dues_monthly_outflow_inr": 0,
+      "total_monthly_obligations_inr": 4500,
       "safety_buffer_pct": 20.0,
-      "available_for_new_debt_inr": 0,
+      "available_for_new_debt_inr": 6679,
       "indicative_principal_inr": {
-        "low": 0,
-        "high": 0
+        "low": 45000,
+        "high": 70000
       },
+      "emi_check_inr": 6417.6,
       "assumptions": [
         "illustrative placeholders, not lender policy",
-        "dues \u20b940,000 spread over 30-day credit window -> ~\u20b940,000/month outflow."
+        "EMI tenor 12 months at 18% p.a. illustrative; safety buffer 20% over total monthly obligations (debt service \u20b94,500 + supplier arrears \u20b90/mo).",
+        "Indicative range only \u2014 not a credit offer or decision."
       ]
     },
     "reconciliation": {
@@ -915,11 +930,11 @@
           "type": "unexplained_sales_gap",
           "field": "monthly_sales_inr",
           "fact_ids": [
-            "f_ea28a7176d08",
-            "f_34d97b5e5b5b",
-            "f_59a281118f8d",
-            "f_ec6c365ed3df",
-            "f_ca2be9a1ff20"
+            "f_405298dbbbd0",
+            "f_a99a492c82b7",
+            "f_d12f1d0d4574",
+            "f_5518bdec454a",
+            "f_b651c34b6a84"
           ],
           "compared": {
             "declared_monthly_inr": 200000,
@@ -962,8 +977,8 @@
           "type": "unexplained_supplier_dues",
           "field": "supplier_dues_inr",
           "fact_ids": [
-            "f_6af569662ce7",
-            "f_8cf73dc14958"
+            "f_0afdf67a8cb5",
+            "f_a9665c1dfe0a"
           ],
           "compared": {
             "declared_dues_inr": 40000,
@@ -1002,9 +1017,9 @@
           "severity": "medium",
           "reason": "Past 12 months: 3 late and 0 missed instalment(s).",
           "fact_ids": [
-            "f_66db15d9a080",
-            "f_2aaa3407cffc",
-            "f_ddd78e57ee33"
+            "f_445d4c58d241",
+            "f_76eaa40c3df0",
+            "f_3251e97a0dde"
           ]
         }
       ],
@@ -1012,67 +1027,67 @@
       "unresolved_declarations": [
         {
           "field": "monthly_sales_inr",
-          "fact_id": "f_ea28a7176d08",
+          "fact_id": "f_405298dbbbd0",
           "value": 200000,
           "reason": "self-reported; not corroborated by documents or platform data"
         },
         {
           "field": "cash_sales_inr",
-          "fact_id": "f_ec6c365ed3df",
+          "fact_id": "f_5518bdec454a",
           "value": 90000,
           "reason": "self-reported; not corroborated by documents or platform data"
         },
         {
           "field": "inventory_purchase_inr",
-          "fact_id": "f_cd71fc90702f",
+          "fact_id": "f_04f0a81040c0",
           "value": 70000,
           "reason": "self-reported; not corroborated by documents or platform data"
         },
         {
           "field": "rent_inr",
-          "fact_id": "f_2820040fb734",
+          "fact_id": "f_676bd11e35c8",
           "value": 12000,
           "reason": "self-reported; not corroborated by documents or platform data"
         },
         {
           "field": "wages_inr",
-          "fact_id": "f_eba103464ece",
+          "fact_id": "f_95831d2c9552",
           "value": 18000,
           "reason": "self-reported; not corroborated by documents or platform data"
         },
         {
           "field": "utilities_inr",
-          "fact_id": "f_d7236993b6d2",
+          "fact_id": "f_7d4b794417da",
           "value": 3500,
           "reason": "self-reported; not corroborated by documents or platform data"
         },
         {
           "field": "supplier_dues_inr",
-          "fact_id": "f_6af569662ce7",
+          "fact_id": "f_0afdf67a8cb5",
           "value": 40000,
           "reason": "self-reported; not corroborated by documents or platform data"
         },
         {
           "field": "receivables_inr",
-          "fact_id": "f_d3da600282d5",
+          "fact_id": "f_81f81f6774e4",
           "value": 6000,
           "reason": "self-reported; not corroborated by documents or platform data"
         },
         {
           "field": "existing_debt_inr",
-          "fact_id": "f_bd309399d93b",
+          "fact_id": "f_8217e77f838c",
           "value": 54000,
           "reason": "self-reported; not corroborated by documents or platform data"
         },
         {
           "field": "supplier_credit_days",
-          "fact_id": "f_f66591c5cd8a",
+          "fact_id": "f_626ec2f0ebb1",
           "value": 30,
           "reason": "self-reported; not corroborated by documents or platform data"
         },
         {
           "field": "requested_amount_inr",
-          "fact_id": "f_2c7c0082c1f0",
+          "fact_id": "f_bd0040feb5a2",
           "value": 50000,
           "reason": "self-reported; not corroborated by documents or platform data"
         }
@@ -1113,33 +1128,41 @@
         "missing_information_items": 2
       },
       "repayment_capacity": {
-        "status": "no_headroom",
-        "available_for_new_debt_inr": 0,
+        "status": "indicative_range",
+        "available_for_new_debt_inr": 6679,
         "indicative_principal_inr": {
-          "low": 0,
-          "high": 0
+          "low": 45000,
+          "high": 70000
         },
         "assumptions": [
           "illustrative placeholders, not lender policy",
-          "dues \u20b940,000 spread over 30-day credit window -> ~\u20b940,000/month outflow."
+          "EMI tenor 12 months at 18% p.a. illustrative; safety buffer 20% over total monthly obligations (debt service \u20b94,500 + supplier arrears \u20b90/mo).",
+          "Indicative range only \u2014 not a credit offer or decision."
         ]
       },
       "existing_obligations": {
         "monthly_service_inr": 4500,
         "service_basis": "verified_repayment_records",
-        "supplier_dues_monthly_outflow_inr": 40000,
+        "supplier_dues_monthly_outflow_inr": 0,
+        "supplier_dues_value_inr": 40000,
+        "supplier_dues_expected_float_inr": 70000,
+        "supplier_dues_arrears_inr": 0,
         "supplier_dues_source": "merchant_declared",
+        "monthly_purchases_inr": 70000,
+        "dues_clearance_months": 3,
+        "dues_outflow_note": "supplier dues \u20b940,000; normal float ~\u20b970,000 (\u20b970,000/mo purchases x 30-day credit / 30); arrears \u20b90 cleared over 3 months -> ~\u20b90/month reduction.",
         "receivables_inr": 6000,
         "late_count_12m": 3,
         "missed_count_12m": 0,
         "declared_existing_debt_inr": 54000,
-        "detail": "Declared outstanding debt (`existing_debt_inr`) is a total balance, not an instalment \u2014 it is reported, never subtracted monthly. Monthly debt service uses the larger of verified EMI and declared instalment; supplier dues due within the credit window are an outflow spread over that window. Receivables are shown for information only; they are NOT counted as cash available for debt service."
+        "detail": "Declared outstanding debt (`existing_debt_inr`) is a total balance, not an instalment \u2014 it is reported, never subtracted monthly. Monthly debt service uses the larger of verified EMI and declared instalment; supplier credit is timing \u2014 only arrears above the normal float reduce capacity, spread over the clearance window. Receivables are shown for information only; they are NOT counted as cash available for debt service."
       }
     },
     "assumptions": [
       "Inventory purchases and earlier supplier-credit repayment are separate events; purchases are not treated as consumption.",
       "illustrative placeholders, not lender policy",
-      "dues \u20b940,000 spread over 30-day credit window -> ~\u20b940,000/month outflow."
+      "EMI tenor 12 months at 18% p.a. illustrative; safety buffer 20% over total monthly obligations (debt service \u20b94,500 + supplier arrears \u20b90/mo).",
+      "Indicative range only \u2014 not a credit offer or decision."
     ],
     "lender_note": "Decision support only. This memo reports facts, flags and an indicative range computed from stated assumptions. The lender makes the final decision.",
     "synthetic_note": "All underlying data is synthetic. Capacity figures use illustrative placeholder assumptions, not lender policy. No validated prediction accuracy is claimed."
