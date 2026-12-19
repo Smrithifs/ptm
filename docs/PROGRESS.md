@@ -59,3 +59,17 @@
   an obligation; now FCF is pre-debt-service and capacity subtracts once.
 - tests: rewrote test_memo.py (10 tests). Changed tests vs old suite (see final
   report). Suite: 68 passed.
+
+## M5 — Adaptive interview engine
+- Rewrote ai/interview.py: InterviewEngine state machine over the ledger. Selector
+  priority = open needs_followup discrepancies -> non-optional (capacity-blocking)
+  slots -> optional slots; hard cap (16); "don't know" recorded once, never
+  re-asked; >=2 extraction failures -> human handoff note. Answers parsed
+  deterministically (digits, lakh/thousand/hazaar, number words); optional LLM
+  rephrase hook validated to keep the asked field. Voice = record-and-transcribe
+  with transcript confirmation surfaced by the UI.
+- 13 slots mapped to ledger fields as merchant_declared/interview facts;
+  reconciliation re-runs after every accepted answer.
+- KN templates: several are English placeholders marked TODO-kn (native review
+  needed); HI templates are first-draft. Documented in code + README pending.
+- tests: +test_interview.py (12). Suite: 80 passed.
