@@ -44,6 +44,7 @@ MONEY_FIELDS = {
     "emi_inr", "supplier_credit_outstanding_inr", "requested_amount_inr",
     "invoice_total_inr", "invoice_amount_paid_inr", "invoice_amount_outstanding_inr",
     "invoice_subtotal_inr", "invoice_tax_inr", "khata_outstanding_inr",
+    "khata_debit_total_inr", "khata_credit_total_inr",
     "khata_entry_amount_inr", "upi_daily_amount_inr", "daily_sales_inr",
     "weekly_sales_inr", "monthly_opex_inr", "loan_inr",
 }

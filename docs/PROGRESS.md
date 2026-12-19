@@ -18,3 +18,15 @@
   or no API key).
 - tests: +test_evidence.py (16), +test_llm.py (13). Suite: 74 passed.
 - Open: model IDs left unchanged (could not verify against live provider docs offline).
+
+## M2 — Document intelligence
+- Rewrote ai/bill_reader.py: classify (supplier_invoice|khata|other) then per-type
+  Pydantic extraction; deterministic arithmetic checks (line totals, subtotal+tax,
+  paid+outstanding, khata running balance); period = stated billing period or khata
+  covered range, else unknown; duplicates via vendor+number+total+date fingerprint;
+  low confidence/failed checks -> needs_verification; invalid extracted values are
+  dropped with an issue note, never corrected.
+- Demo mode reads recorded extractions from demo_data/extractions/<sha>.json; unknown
+  files return an honest no_recording outcome.
+- tests: +test_bill_reader.py (13). Suite: 87 passed.
+- Open: khata debit/credit sign convention is heuristic (debit-udhaar minus credit).
