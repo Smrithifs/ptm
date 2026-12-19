@@ -281,6 +281,23 @@ def test_upi_trend_is_weekday_aware():
     assert stats["trend_last4w_vs_prior4w_pct"] is not None
 
 
+def test_capacity_high_end_rounds_down_emi_fits():
+    """Regression: EMI(indicative high) must never exceed
+    available_for_new_debt_inr."""
+    led = EvidenceLedger("T01")   # no obligations, no dues
+    for avail in (5_000, 12_345, 33_333, 77_777, 150_000):
+        flows = {"status": "ok",
+                 "scenarios": {"conservative":
+                               {"free_cash_flow_inr": avail}}}
+        cap = repayment_capacity(led, flows)
+        if cap["status"] == "indicative_range":
+            high = cap["indicative_principal_inr"]["high"]
+            assert high % 5000 == 0
+            assert emi_for_principal(high, 18.0, 12) <= avail + 1e-6, \
+                f"EMI({high}) exceeds available {avail}"
+            assert cap["emi_check_inr"] <= avail + 1e-6
+
+
 def test_capacity_config_labelled_placeholder():
     cfg = CapacityConfig()
     assert "placeholder" in cfg.LABEL

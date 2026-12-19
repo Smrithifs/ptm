@@ -51,8 +51,10 @@ def principal_for_emi(emi_inr: float, annual_rate_pct: float,
     return emi_inr * (f - 1) / (r * f)
 
 
-def _round5k(x: float) -> int:
-    return int(round(x / 5000.0) * 5000)
+def _floor5k(x: float) -> int:
+    """Round DOWN to a ₹5,000 step — the indicative range must never promise
+    a principal whose EMI exceeds the available monthly amount."""
+    return int(x // 5000.0) * 5000
 
 
 def existing_obligations(ledger: EvidenceLedger,
@@ -188,8 +190,13 @@ def repayment_capacity(ledger: EvidenceLedger, flows: dict[str, Any],
                             "obligations plus the safety buffer."],
         }
     principal = principal_for_emi(available, cfg.annual_rate_pct, cfg.tenure_months)
-    high = _round5k(principal)
-    low = _round5k(high * cfg.indicative_low_factor)
+    high = _floor5k(principal)
+    # Guarantee: EMI(high) <= available_for_new_debt. Flooring the principal
+    # can only reduce the EMI, but verify anyway and step down if needed.
+    while high > 0 and emi_for_principal(high, cfg.annual_rate_pct,
+                                         cfg.tenure_months) > available:
+        high -= 5000
+    low = _floor5k(high * cfg.indicative_low_factor)
     return {
         "status": "indicative_range",
         "conservative_fcf_inr": cons_fcf,
