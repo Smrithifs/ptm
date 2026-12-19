@@ -143,3 +143,41 @@
 - repo: document extraction_json, find_by_sha dedupe, document_extractions.
 - tests/test_llm.py: 3 calls now pass ctx=_ctx() (consent gate is a
   behavioural change; retry logic unchanged). 130 tests green.
+
+## Pilot Phase A — S3b/S4 (web auth, merchant + lender UI)
+- pilot/web.py: current_identity/current_principal rebuilt every rerun;
+  dev_fake picker (local only), OIDC via st.login/st.user, session case_id
+  re-validated each rerun (get_case_or_none -> None on stale/foreign id).
+- ui/pilot_merchant.py: welcome, consent gate (terms -> AI processing,
+  declinable), profile onboarding, dashboard (cases, progress, new/resume),
+  case wizard reusing InterviewEngine via engine_bridge, upload ingest,
+  submit-to-org sharing, withdraw sharing, deletion request, JSON export.
+- ui/pilot_lender.py: shared-case queue, memo component table, scenarios,
+  reconciliation, evidence, authorised document download, review notes,
+  decisions pinned to memo versions, org_admin assignment control.
+- app.py: thin router — APP_MODE=demo/DEMO_MODE=1 keeps the original demo
+  untouched; pilot mode fails closed on bad config/missing schema.
+- 130 tests green.
+
+## Pilot Phase A — S5 (isolation/security tests + hardening)
+- repo hardening found by the isolation suite: disabled accounts now denied
+  on EVERY repo call (_check_active); lenders/platform_admin can no longer
+  write turns/facts/memos/documents (merchant-owner only); document delete
+  is merchant-owner only; platform_admin loses all case-content access
+  (metadata + legal_hold retained, profile redacted); case assignment is
+  org_admin-only (platform_admin removed).
+- engine_bridge.ingest_upload: ownership checked before consent/quota so
+  foreign ids get NotFound, not Forbidden.
+- tests/test_pilot_isolation.py: 30-function wrong-principal NotFound
+  matrix (merchant B, foreign-org lender, platform_admin), unassigned vs
+  assigned lender, role boundaries, identity (issuer,sub) mapping,
+  duplicate login, disabled account, stale session case_id, sharing
+  withdrawal revocation, contact-consent gating, retention purge
+  (legal_hold respected), static no-raw-SQL-outside-repo guard.
+- tests/test_pilot_flow.py EDIT (behaviour change): test_unassigned_
+  lender_denied now assigns via a real org_admin — platform_admin can no
+  longer assign cases.
+- repo.purge_expired + scripts/purge.py: retention purge for closed cases
+  (RETENTION_DAYS), legal_hold skipped, tombstones kept, audited.
+- tests/test_pilot_postgres.py: smoke test, skipped unless DATABASE_URL_TEST.
+- 151 passed, 1 skipped (Postgres) green.
