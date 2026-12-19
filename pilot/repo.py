@@ -895,3 +895,62 @@ class Repo:
                 select(m.consents).where(m.consents.c.user_id
                                           == principal.user_id)).mappings()],
         }
+
+    # ------------------------------------------------------------- purge
+
+    def purge_expired(self, actor: Principal, retention_days: int,
+                      filestore=None, dry_run: bool = False) -> dict:
+        """Retention purge (platform_admin only): for cases closed longer
+        than `retention_days` ago and NOT under legal hold, delete stored
+        document objects and redact financial content, keeping tombstones
+        (ids, action, time). Returns a summary; never touches legal holds.
+        """
+        self._check_active(actor)
+        if actor.role_family != "platform_admin":
+            from pilot.policy import Forbidden
+            raise Forbidden("Only platform_admin may run retention purge.")
+        cutoff = _now() - timedelta(days=int(retention_days))
+        rows = self.s.execute(select(m.cases).where(
+            m.cases.c.status == "closed",
+            m.cases.c.legal_hold.is_not(True),
+            m.cases.c.updated_at < cutoff)).mappings().all()
+        summary = {"scanned": len(rows), "purged": 0, "skipped_hold": 0,
+                   "dry_run": dry_run}
+        hold_rows = self.s.execute(select(m.cases.c.case_id).where(
+            m.cases.c.status == "closed",
+            m.cases.c.legal_hold.is_(True),
+            m.cases.c.updated_at < cutoff)).all()
+        summary["skipped_hold"] = len(hold_rows)
+        for row in rows:
+            cid = row["case_id"]
+            if dry_run:
+                summary["purged"] += 1
+                continue
+            docs = self.s.execute(select(m.documents).where(
+                m.documents.c.case_id == cid,
+                m.documents.c.deleted_at.is_(None))).mappings().all()
+            if filestore is not None:
+                for d in docs:
+                    try:
+                        filestore.delete(d["storage_key"])
+                    except Exception:
+                        pass  # missing object must not block the purge
+            if docs:
+                self.s.execute(update(m.documents).where(
+                    m.documents.c.case_id == cid,
+                    m.documents.c.deleted_at.is_(None)
+                ).values(deleted_at=_now()))
+            n_facts = self.s.execute(delete(m.case_facts).where(
+                m.case_facts.c.case_id == cid)).rowcount
+            n_turns = self.s.execute(update(m.case_turns).where(
+                m.case_turns.c.case_id == cid).values(
+                    question="[redacted]", answer_text="[redacted]")).rowcount
+            n_memos = self.s.execute(update(m.memo_versions).where(
+                m.memo_versions.c.case_id == cid).values(
+                    memo_json='{"redacted": true}')).rowcount
+            _audit(self.s, actor, "retention_purge",
+                   target_type="case", target_id=cid,
+                   detail={"facts": n_facts, "turns": n_turns,
+                           "memos": n_memos, "documents": len(docs)})
+            summary["purged"] += 1
+        return summary

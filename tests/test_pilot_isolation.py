@@ -456,6 +456,65 @@ def test_contact_hidden_without_consent(world, pilot_env):
         assert "contact" not in mp or mp.get("contact") in (None, "")
 
 
+def test_retention_purge_respects_legal_hold(world, pilot_env, tmp_path):
+    """platform_admin purge redacts closed+expired cases, skips legal_hold,
+    and deletes stored files via the filestore."""
+    from datetime import datetime, timedelta, timezone
+    from pilot import models as m
+    from sqlalchemy import update as sql_update
+    admin = world["admin"]
+    cid = world["case_a"]
+    old = datetime.now(timezone.utc) - timedelta(days=400)
+    with pilot_env.session() as s:
+        repo = Repo(s)
+        # close the case and age it beyond retention; put a doc object on disk
+        repo.update_case(admin, cid, legal_hold=False)
+        s.execute(sql_update(m.cases).where(m.cases.c.case_id == cid)
+                  .values(status="closed", updated_at=old))
+        # a second closed+expired case under legal hold must survive
+        c2 = repo.create_case(world["ma"])
+        cid2 = c2["case_id"]
+        repo.add_turn(world["ma"], cid2, {"seq": 1, "answer_text": "secret"})
+        s.execute(sql_update(m.cases).where(m.cases.c.case_id == cid2)
+                  .values(status="closed", legal_hold=True, updated_at=old))
+        # write a real file for the purge to delete
+        fs = LocalFileStore(tmp_path / "fs")
+        key = fs.put(b"fake-bytes", ".png")
+        repo.add_document(world["ma"], cid, storage_key=key,
+                          sha256="d" * 64, size=10,
+                          detected_mime="image/png",
+                          filename_meta="old.png")
+        s.commit()
+        out = repo.purge_expired(admin, 365, filestore=fs)
+        assert out["purged"] == 1 and out["skipped_hold"] == 1
+        s.commit()
+    # stored object deleted
+    from pilot.filestore import FileStoreError
+    with pytest.raises(FileStoreError):
+        fs.get(key)
+    with pilot_env.session() as s:
+        repo = Repo(s)
+        assert repo.get_case(admin, cid)["status"] == "closed"
+        from sqlalchemy import select as sa_select
+        # merchant's own view: turns/facts redacted
+        turns = s.execute(sa_select(m.case_turns).where(
+            m.case_turns.c.case_id == cid)).mappings().all()
+        assert all(t["answer_text"] == "[redacted]" for t in turns)
+        # legal hold case still has content
+        turns2 = s.execute(sa_select(m.case_turns).where(
+            m.case_turns.c.case_id == cid2)).mappings().all()
+        assert any(t["answer_text"] == "secret" for t in turns2)
+
+
+def test_purge_requires_platform_admin(world, pilot_env):
+    with pilot_env.session() as s:
+        repo = Repo(s)
+        with pytest.raises(Forbidden):
+            repo.purge_expired(world["ma"], 365)
+        with pytest.raises(Forbidden):
+            repo.purge_expired(world["lx"], 365)
+
+
 def test_no_raw_sql_outside_repository():
     """Static guard: no raw SQL (text() or string execute) outside
     pilot/repo.py. SQLAlchemy Core expressions are the allowed pattern."""
