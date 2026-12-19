@@ -18,7 +18,8 @@ from datetime import date, timedelta
 from typing import Any, Optional
 
 from ai.evidence import EvidenceLedger, Fact, Period
-from ai.reconciliation import _days, _latest, _monthly_equiv, _money_facts
+from ai.reconciliation import (_days, _latest, _monthly_equiv, _money_facts,
+                               khata_monthly_equiv)
 
 # Field -> (label, kind). kind: revenue|cost|balance
 COMPONENT_FIELDS = [
@@ -134,9 +135,12 @@ def build_component_table(ledger: EvidenceLedger,
         "Monthly equivalent of the observed UPI window (source-verified)."))
 
     cash_f = _fact_for_fields(ledger, DECLARED_MONTHLY["cash_revenue_declared"])
-    khata_est_f = _latest(ledger, "khata_monthly_equiv_inr")
-    khata_credit = _latest(ledger, "khata_credit_total_inr")
-    corroborated = khata_est_f.value if khata_est_f else 0
+    # Khata monthly-equivalent is computed purely (never written to the
+    # ledger) and always labelled a derived estimate, not a verified figure.
+    # It corroborates at most the declared cash amount.
+    est_raw, khata_src = khata_monthly_equiv(ledger)
+    corroborated = (min(est_raw, cash_f.value)
+                    if (est_raw is not None and cash_f is not None) else 0)
     comps.append(Component(
         "cash_revenue_declared", "Declared cash revenue", "revenue",
         "estimated" if cash_f else "missing",
@@ -145,8 +149,9 @@ def build_component_table(ledger: EvidenceLedger,
     comps.append(Component(
         "cash_revenue_corroborated", "Cash revenue corroborated by khata (estimate)",
         "revenue", "estimated" if corroborated else "missing",
-        corroborated, [khata_est_f.id] if khata_est_f else [],
-        "Derived monthly estimate from khata receipts; not verified." if corroborated else ""))
+        corroborated, [khata_src.id] if (corroborated and khata_src) else [],
+        ("Derived monthly estimate from khata receipts (document-supported, "
+         "labelled derived — not verified)." if corroborated else "")))
 
     for name, label, kind in COMPONENT_FIELDS[2:]:
         if name in {"cogs_estimate", "inventory_purchases"}:

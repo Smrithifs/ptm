@@ -111,6 +111,24 @@ def _money_facts(ledger: EvidenceLedger, field_name: str) -> list[Fact]:
             if isinstance(f.value, int)]
 
 
+def khata_monthly_equiv(ledger: EvidenceLedger,
+                        min_days: Optional[int] = None
+                        ) -> tuple[Optional[int], Optional[Fact]]:
+    """Pure helper: monthly-equivalent of khata receipts (debit column = money
+    in), or (None, fact) when the covered window is too short. NEVER writes to
+    the ledger — callers label the result as a derived estimate themselves."""
+    min_days = (min_days if min_days is not None
+                else ReconConfig().min_khata_days_for_monthly_estimate)
+    facts = _money_facts(ledger, "khata_debit_total_inr")
+    if not facts:
+        return None, None
+    kf = facts[-1]
+    kd = _days(kf.period)
+    if kd < min_days or not isinstance(kf.value, int):
+        return None, kf
+    return int(round(kf.value * 30 / kd)), kf
+
+
 # -------------------------------------------------------------------- rules
 
 def _rule_sales_gap(ledger, report, cfg, seq):
@@ -155,29 +173,11 @@ def _rule_sales_gap(ledger, report, cfg, seq):
     # --- gap exists: how much is explained by cash declarations + khata?
     cash = _latest(ledger, "cash_sales_inr")
     # khata debit column = money in (receipts); credit = money out.
-    khata_facts = _money_facts(ledger, "khata_debit_total_inr")
-    khata_est = None
-    khata_fact_id = None
-    if khata_facts:
-        kf = khata_facts[-1]
-        kd = _days(kf.period)
-        if kd >= cfg.min_khata_days_for_monthly_estimate and isinstance(kf.value, int):
-            khata_est = int(round(kf.value * 30 / kd))
-            khata_fact_id = kf.id
-            # record the extrapolation once, as a labelled derived estimate
-            already = any(f.source_type == "derived" and kf.id in f.input_fact_ids
-                          for f in ledger.query(field="khata_monthly_equiv_inr"))
-            if not already:
-                ledger.add_fact(
-                    field="khata_monthly_equiv_inr", value=khata_est, currency="INR",
-                    period=Period(start=kf.period.start, end=kf.period.end),
-                    source_type="derived", source_ref=kf.source_ref,
-                    extraction_method="deterministic",
-                    verification_status="unverified",
-                    input_fact_ids=[kf.id],
-                    explanation=(f"Derived estimate: khata receipts ₹{kf.value:,} over "
-                                 f"{kd} days scaled to 30 days. An estimate, not a "
-                                 f"verified monthly figure."))
+    # The monthly equivalent is computed purely for this comparison — it is a
+    # labelled derived estimate and is NEVER written back into the ledger.
+    khata_est, khata_src = khata_monthly_equiv(
+        ledger, cfg.min_khata_days_for_monthly_estimate)
+    khata_fact_id = khata_src.id if khata_src else None
     gap = d
     declared_cash = cash.value if cash else 0
     supported = min(gap, declared_cash, khata_est if khata_est is not None else 0)

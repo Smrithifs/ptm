@@ -57,6 +57,25 @@ def test_memo_never_contains_a_verdict(with_obligations):
         assert word not in text, f"memo contains forbidden word '{word}'"
 
 
+def test_build_memo_is_pure_and_repeatable():
+    """Regression: build_memo must return identical dicts on repeat calls and
+    must never mutate the ledger (reconciliation writes nothing)."""
+    led, m = _full_ledger()
+    docs = []
+    n_facts = len(led.all(include_superseded=True))
+    m1 = build_memo(led, m, documents=docs, version="v")
+    m2 = build_memo(led, m, documents=docs, version="v")
+    m3 = build_memo(led, m, documents=docs, version="v")
+    for mm in (m1, m2, m3):
+        mm.pop("generated_at", None)
+    assert m1 == m2 == m3
+    # neither build_memo nor run_reconciliation added facts
+    assert len(led.all(include_superseded=True)) == n_facts
+    rep = run_reconciliation(led, documents=docs)
+    assert rep.merchant_id == led.merchant_id
+    assert len(led.all(include_superseded=True)) == n_facts
+
+
 def test_six_dimensions_are_separate_no_composite():
     led, m = _full_ledger()
     memo = build_memo(led, m, version="v1")

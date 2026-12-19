@@ -103,10 +103,11 @@ def test_full_journey_demo01(tmp_path):
     # supported ~₹40k (khata-derived estimate), unsupported remainder shown
     assert 30_000 < gap.supported_amount_inr < 50_000
     assert gap.unsupported_amount_inr > 20_000
-    # khata extrapolation is a labelled derived estimate, not verified
-    est = ledger.latest("khata_monthly_equiv_inr")
-    assert est is not None and est.source_type == "derived"
-    assert est.verification_status == "unverified"
+    # khata extrapolation is a labelled derived estimate inside the
+    # discrepancy — never written into the ledger as a verified figure
+    assert gap.compared["khata_estimate_is_derived"] is True
+    assert gap.compared["khata_monthly_estimate_inr"] is not None
+    assert ledger.query(field="khata_monthly_equiv_inr") == []
 
     # supplier dues vs invoice outstanding -> partially explained
     dues = [d for d in rep.data_inconsistencies

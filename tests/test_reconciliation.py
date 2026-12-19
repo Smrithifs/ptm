@@ -72,12 +72,11 @@ def test_gap_becomes_partially_explained_with_partial_khata():
     # supported ≈ khata monthly estimate (~40k), unsupported ≈ 50k
     assert g.supported_amount_inr == pytest.approx(40_178, abs=500)
     assert g.unsupported_amount_inr == pytest.approx(90_000 - 40_178, abs=2500)
-    # the extrapolation is a labelled derived estimate, not verified
-    est = led.latest("khata_monthly_equiv_inr")
-    assert est is not None
-    assert est.source_type == "derived"
-    assert est.verification_status == "unverified"
-    assert est.input_fact_ids
+    # the extrapolation is reported as a labelled derived estimate in the
+    # discrepancy — reconciliation never writes it into the ledger
+    assert g.compared["khata_monthly_estimate_inr"] == pytest.approx(40_178, abs=500)
+    assert g.compared["khata_estimate_is_derived"] is True
+    assert led.query(field="khata_monthly_equiv_inr") == []
 
 
 def test_gap_explained_when_khata_covers_it():
@@ -90,14 +89,16 @@ def test_gap_explained_when_khata_covers_it():
     assert gaps[0].unsupported_amount_inr <= 10_000
 
 
-def test_rerun_does_not_duplicate_derived_facts():
+def test_rerun_is_pure_and_repeatable():
     led = _ledger_with_upi()
     _declared(led, "monthly_sales_inr", 200_000)
     _khata(led, 18_750)
+    n_facts = len(led.all(include_superseded=True))
     run_reconciliation(led)
     run_reconciliation(led)
-    ests = led.query(field="khata_monthly_equiv_inr")
-    assert len(ests) == 1
+    # reconciliation must never write derived facts into the ledger
+    assert len(led.all(include_superseded=True)) == n_facts
+    assert led.query(field="khata_monthly_equiv_inr") == []
 
 
 def test_declared_below_observed_is_inconsistency_not_fraud():
