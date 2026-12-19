@@ -304,3 +304,22 @@ def test_capacity_config_labelled_placeholder():
     led, m = _full_ledger()
     memo = build_memo(led, m, version="v1")
     assert any("placeholder" in a for a in memo["assumptions"])
+
+
+def test_load_merchant_facts_idempotent():
+    """Regression D10: loading the same merchant twice adds no duplicates."""
+    m = _merchant()
+    led = EvidenceLedger(m["id"])
+    load_merchant_facts(led, m)
+    n1 = len(led.all())
+    load_merchant_facts(led, m)
+    load_merchant_facts(led, m)
+    assert len(led.all()) == n1
+    # append-only: new/changed platform data still adds facts on re-load
+    m2 = dict(m)
+    m2["repayment_history"] = list(m.get("repayment_history", [])) + [
+        {"month": "2026-12", "loan_inr": 5000, "status": "on_time"}]
+    led2 = EvidenceLedger(m["id"])
+    load_merchant_facts(led2, m)
+    load_merchant_facts(led2, m2)
+    assert len(led2.all()) > n1
