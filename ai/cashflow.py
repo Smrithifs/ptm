@@ -34,6 +34,7 @@ COMPONENT_FIELDS = [
     ("other_opex", "Other operating expenses", "cost"),
     ("supplier_dues", "Supplier credit / dues outstanding", "balance"),
     ("receivables", "Receivables outstanding", "balance"),
+    ("cash_in_hand", "Cash-in-hand per khata running balance", "balance"),
     ("debt_service", "Existing debt service (monthly)", "cost"),
 ]
 
@@ -47,6 +48,7 @@ DECLARED_MONTHLY = {
     "other_opex": ["other_opex_inr", "monthly_opex_inr"],
     "supplier_dues": ["supplier_dues_inr", "supplier_credit_outstanding_inr"],
     "receivables": ["receivables_inr"],
+    "cash_in_hand": ["khata_outstanding_inr"],
 }
 
 
@@ -175,6 +177,9 @@ def build_component_table(ledger: EvidenceLedger,
             else:
                 status = "estimated"
                 note = "Self-reported or document-extracted; not platform-verified."
+        if name == "cash_in_hand" and f is not None:
+            note = ("Khata running balance = cash-in-hand. It is an asset-ish "
+                    "buffer, NEVER a supplier due or a monthly cost.")
         comps.append(Component(name, label, kind, status, value, ids, note))
 
     # Inventory purchases: declared monthly + known-period invoice evidence.

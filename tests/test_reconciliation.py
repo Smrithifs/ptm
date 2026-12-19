@@ -155,16 +155,48 @@ def test_declared_dues_vs_invoice_outstanding():
     led.add_fact(field="invoice_amount_outstanding_inr", value=14_000,
                  source_type="supplier_invoice", verification_status="document_extracted",
                  source_ref="doc_inv1")
-    _khata_out = led.add_fact(field="khata_outstanding_inr", value=10_000,
-                              source_type="khata", verification_status="document_extracted",
-                              period=Period(start=date(2026, 12, 1), end=date(2026, 12, 14)))
     rep = run_reconciliation(led)
     dues = [d for d in rep.data_inconsistencies
             if d.type == "unexplained_supplier_dues"]
     assert len(dues) == 1
+    # supplier-dues evidence = invoice outstanding ONLY
     assert dues[0].compared["invoice_outstanding_total_inr"] == 14_000
-    assert dues[0].compared["khata_outstanding_inr"] == 10_000
     assert dues[0].resolution_status == "partially_explained"
+
+
+def test_khata_outstanding_is_cash_in_hand_never_a_supplier_due():
+    """Regression: a khata running balance must not be summed into supplier
+    dues evidence. Adding/removing it must not change the dues comparison."""
+    def build(with_khata: bool):
+        led = EvidenceLedger("M01")
+        _declared(led, "supplier_dues_inr", 40_000)
+        led.add_fact(field="invoice_amount_outstanding_inr", value=14_000,
+                     source_type="supplier_invoice",
+                     verification_status="document_extracted",
+                     source_ref="doc_inv1")
+        khata_id = None
+        if with_khata:
+            f = led.add_fact(field="khata_outstanding_inr", value=10_000,
+                             source_type="khata",
+                             verification_status="document_extracted",
+                             period=Period(start=date(2026, 12, 1),
+                                           end=date(2026, 12, 14)))
+            khata_id = f.id
+        rep = run_reconciliation(led)
+        d = next(d for d in rep.data_inconsistencies
+                 if d.type == "unexplained_supplier_dues")
+        return d, khata_id
+
+    without, _ = build(False)
+    with_khata, khata_id = build(True)
+    # identical dues comparison either way — khata balance excluded
+    assert without.compared["invoice_outstanding_total_inr"] == \
+        with_khata.compared["invoice_outstanding_total_inr"] == 14_000
+    assert with_khata.compared["khata_cash_in_hand_inr"] == 10_000
+    assert with_khata.compared["khata_is_not_a_supplier_due"] is True
+    assert without.difference == with_khata.difference
+    # and the khata fact is not cited as dues evidence
+    assert khata_id not in with_khata.fact_ids
 
 
 def test_dues_contradicted_when_documents_show_zero():

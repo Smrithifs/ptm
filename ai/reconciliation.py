@@ -276,16 +276,19 @@ def _rule_dues(ledger, report, cfg, seq):
     inv_out = {}
     for f in _money_facts(ledger, "invoice_amount_outstanding_inr"):
         inv_out[f.source_ref] = f
-    invoice_total_out = sum(f.value for f in inv_out.values())
+    # Supplier-dues evidence = invoice outstanding balances (plus any recorded
+    # supplier payments, which reduce them). A khata running balance / outstanding
+    # figure is CASH-IN-HAND, not a supplier due, and is never summed here.
     khata_out_f = _latest(ledger, "khata_outstanding_inr")
-    khata_out = khata_out_f.value if khata_out_f else 0
+    doc_total = sum(f.value for f in inv_out.values())
+    khata_cash = khata_out_f.value if khata_out_f else 0
     if declared is None:
-        if invoice_total_out or khata_out:
+        if doc_total:
             report.missing_information.append(
                 {"field": "supplier_dues_inr",
-                 "reason": "document shows supplier balances but dues not declared"})
+                 "reason": "invoice evidence shows supplier balances but dues "
+                           "not declared"})
         return
-    doc_total = invoice_total_out + khata_out
     if doc_total == 0:
         report.data_inconsistencies.append(Discrepancy(
             id=f"disc_{next(seq)}", type="dues_contradicted_by_documents",
@@ -295,7 +298,7 @@ def _rule_dues(ledger, report, cfg, seq):
             difference=declared.value,
             periods={"declared": declared.period.to_dict()},
             explanation=(f"Merchant declares ₹{declared.value:,} supplier dues but no "
-                         f"document shows any outstanding supplier balance."),
+                         f"invoice shows any outstanding supplier balance."),
             resolution_status="open", needs_followup=True))
         return
     diff_pct = (declared.value - doc_total) / doc_total * 100 if doc_total else None
@@ -306,16 +309,19 @@ def _rule_dues(ledger, report, cfg, seq):
         report.data_inconsistencies.append(Discrepancy(
             id=f"disc_{next(seq)}", type="unexplained_supplier_dues",
             field="supplier_dues_inr",
-            fact_ids=[declared.id] + [f.id for f in list(inv_out.values())[:5]]
-                     + ([khata_out_f.id] if khata_out_f else []),
+            fact_ids=[declared.id] + [f.id for f in list(inv_out.values())[:5]],
             compared={"declared_dues_inr": declared.value,
-                      "invoice_outstanding_total_inr": invoice_total_out,
-                      "khata_outstanding_inr": khata_out or None},
+                      "invoice_outstanding_total_inr": doc_total,
+                      "khata_cash_in_hand_inr": khata_cash or None,
+                      "khata_is_not_a_supplier_due": True},
             difference=declared.value - doc_total,
             periods={"declared": declared.period.to_dict()},
-            explanation=(f"Declared supplier dues ₹{declared.value:,} vs document "
-                         f"outstanding ₹{doc_total:,} (invoices ₹{invoice_total_out:,}"
-                         + (f" + khata ₹{khata_out:,}" if khata_out else "") + ")."),
+            explanation=(f"Declared supplier dues ₹{declared.value:,} vs invoice "
+                         f"outstanding ₹{doc_total:,}. (Khata balance "
+                         f"₹{khata_cash:,} is cash-in-hand, not a supplier due.)"
+                         if khata_cash else
+                         f"Declared supplier dues ₹{declared.value:,} vs invoice "
+                         f"outstanding ₹{doc_total:,}."),
             resolution_status=status, needs_followup=True,
             supported_amount_inr=max(supported, 0),
             unsupported_amount_inr=max(unsupported, 0)))
