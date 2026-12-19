@@ -97,3 +97,10 @@
 - Added tests/test_e2e.py: headless full journey on MockProvider (DEMO01 select, interview answers, doc upload, sales-gap discrepancy -> follow-up -> cash-sales answer -> partially_explained, capacity indicative_range, memo before/after, store save/restore replay) plus AppTest smoke checks are NOT in pytest (manual). 86 tests green.
 - Rewrote README to match implementation; documented DEMO_MODE, honest limitations.
 - Known gap: several Kannada question templates are English placeholders marked TODO-kn; default model IDs not re-verified against live provider docs.
+
+## D11 (partial — Kannada blocked)
+- Hindi dues/receivables lines rewritten for unambiguous direction.
+- 4 new real kn templates written; 6 remain English TODO-kn placeholders.
+- Blocker documented in docs/KANNADA_TODO.md: agent Kannada generation was
+  unreliable this pass (ASCII leakage / malformed output); needs native
+  review or a verified retry.

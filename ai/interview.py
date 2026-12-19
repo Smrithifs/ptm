@@ -38,8 +38,9 @@ class Slot:
 
 
 # NOTE on translations: hi/kn strings are first-draft and need native-speaker
-# review before any real use (see README). Where a kn template is still English
-# text it is an explicit placeholder, not a translation.
+# review before any real use (see README + docs/KANNADA_TODO.md). Where a kn
+# template is still English text it is an explicit placeholder, not a
+# translation.
 SLOTS: list[Slot] = [
     Slot("monthly_sales", ("monthly_sales_inr",), "money", {
         "en": "What are your total sales in a typical month (in rupees)?",
@@ -54,7 +55,7 @@ SLOTS: list[Slot] = [
     Slot("other_digital", ("other_digital_sales_inr",), "money", {
         "en": "Any sales on other apps like Paytm, PhonePe or card? How much per month?",
         "hi": "Paytm, PhonePe या कार्ड जैसी अन्य ऐप्स पर कितनी बिक्री? महीने में कितनी?",
-        "kn": "Any sales on other apps like Paytm, PhonePe or card? How much per month?",  # TODO-kn: English placeholder pending native review
+        "kn": "Paytm, PhonePe ಅಥವಾ ಕಾರ್ಡ್‌ನಂತಹ ಇತರ ಆ್ಯಪ್‌ಗಳಲ್ಲಿ ನಿಮಗೆ ಮಾರಾಟಗಳಿವೆಯೇ? ತಿಂಗಳಿಗೆ ಎಷ್ಟು?",
     }),
     Slot("inventory_purchases", ("inventory_purchase_inr",), "money", {
         "en": "How much do you spend on stock/inventory purchases in a typical month?",
@@ -64,12 +65,14 @@ SLOTS: list[Slot] = [
     Slot("supplier_credit_days", ("supplier_credit_days",), "days", {
         "en": "Do suppliers give you credit? For how many days? (Say 'no' if not)",
         "hi": "क्या सप्लायर आपको उधार (क्रेडिट) देते हैं? कितने दिन का? ('नहीं' कहें यदि नहीं)",
-        "kn": "Do suppliers give you credit? For how many days? (Say 'no' if not)",  # TODO-kn: English placeholder pending native review
+        "kn": "ಸರಬರಾಜುದಾರರು ನಿಮಗೆ ಸಾಲ (ಕ್ರೆಡಿಟ್) ನೀಡುತ್ತಾರೆಯೇ? ಎಷ್ಟು ದಿನಗಳವರೆಗೆ? ('ಇಲ್ಲ' ಎಂದು ಹೇಳಿ.)",
     }),
     Slot("supplier_dues", ("supplier_dues_inr", "supplier_credit_outstanding_inr"), "money", {
         "en": "How much do you currently owe your suppliers in total?",
-        "hi": "आप अभी अपने सप्लायर को कुल कितना बकाया है?",
-        "kn": "ನೀವು ಪ್ರಸ್ತುತ ಪೂರೈಕೆದಾರರಿಗೆ ಒಟ್ಟು ಎಷ್ಟು ಬಾಕಿ",
+        # hi rewritten so direction is unambiguous: the MERCHANT owes the
+        # suppliers (not the other way round).
+        "hi": "आपको अपने सप्लायर्स को अभी कुल कितनी राशि चुकानी बाकी है?",
+        "kn": "ನೀವು ಸರಬರಾಜುದಾರರಿಗೆ ಈಗ ಪಾವತಿಸಬೇಕಾದ ಒಟ್ಟು ಮೊತ್ತ ಎಷ್ಟು?",
     }),
     Slot("rent", ("rent_inr",), "money", {
         "en": "What is your monthly rent or shop license fee?",
@@ -79,22 +82,27 @@ SLOTS: list[Slot] = [
     Slot("wages", ("wages_inr",), "money", {
         "en": "Monthly wages/salary you pay to staff?",
         "hi": "कर्मचारियों को दिया जाने वाला मासिक वेतन कितना है?",
-        "kn": "Monthly wages/salary you pay to staff?",  # TODO-kn: English placeholder pending native review
+        # TODO-kn: English placeholder pending native review (see docs/KANNADA_TODO.md)
+        "kn": "Monthly wages/salary you pay to staff?",
     }, False),
     Slot("utilities", ("utilities_inr",), "money", {
         "en": "Monthly electricity, water and phone/internet bills roughly?",
         "hi": "बिजली, पानी और फोन/इंटरनेट के मासिक बिल लगभग कितने?",
-        "kn": "Monthly electricity, water and phone/internet bills roughly?",  # TODO-kn: English placeholder pending native review
+        # TODO-kn: English placeholder pending native review
+        "kn": "Monthly electricity, water and phone/internet bills roughly?",
     }, False),
     Slot("receivables", ("receivables_inr",), "money", {
         "en": "How much do customers currently owe you (udhaar/credit you gave)?",
-        "hi": "ग्राहक आप पर कुल कितना उधार है?",
-        "kn": "How much do customers currently owe you (udhaar/credit you gave)?",  # TODO-kn: English placeholder pending native review
+        # hi rewritten so direction is unambiguous: customers owe the MERCHANT.
+        "hi": "आपके ग्राहकों ने आपसे उधार (credit) में कुल कितनी राशि ली है?",
+        # TODO-kn: English placeholder pending native review
+        "kn": "How much do customers currently owe you (udhaar/credit you gave)?",
     }),
     Slot("existing_debt", ("existing_debt_inr",), "money", {
         "en": "Any other loans or borrowings you are repaying? Total outstanding amount?",
         "hi": "क्या आप कोई और लोन चुका रहे हैं? कुल बाकी राशि कितनी है?",
-        "kn": "You have other loans? Total outstanding amount?",  # TODO-kn: pending native review
+        # TODO-kn: English placeholder pending native review
+        "kn": "You have other loans? Total outstanding amount?",
     }),
     Slot("monthly_instalment", ("monthly_debt_service_inr",), "money", {
         "en": "What is the total monthly instalment (EMI) you pay on all loans?",
@@ -104,12 +112,14 @@ SLOTS: list[Slot] = [
     Slot("loan_purpose", ("loan_purpose",), "text", {
         "en": "What is this loan for? (e.g. restock, expand, equipment)",
         "hi": "यह लोन किस काम के लिए है? (जैसे माल भरना, विस्तार, उपकरण)",
-        "kn": "What is this loan for? (e.g. restock, expand, equipment)",  # TODO-kn: English placeholder pending native review
+        # TODO-kn: English placeholder pending native review
+        "kn": "What is this loan for? (e.g. restock, expand, equipment)",
     }),
     Slot("requested_amount", ("requested_amount_inr",), "money", {
         "en": "How much money do you want to borrow, in rupees?",
         "hi": "आपको कितनी रकम (रुपयों में) चाहिए?",
-        "kn": "How much money do you want to borrow, in rupees?",  # TODO-kn: English placeholder pending native review
+        # TODO-kn: English placeholder pending native review
+        "kn": "How much money do you want to borrow, in rupees?",
     }),
 ]
 
@@ -165,7 +175,7 @@ NEGATE_PHRASES = {
 CONFIRM_TEMPLATES = {
     "en": "You said {amount}, correct? (answer yes/no, or type the right amount)",
     "hi": "आपने {amount} कहा, क्या यह सही है? (हाँ/नहीं कहें, या सही रकम लिखें)",
-    # kn falls back to English until D11 native-review pass (see TODO-kn note)
+    # kn falls back to English pending native review (see docs/KANNADA_TODO.md)
     "kn": "You said {amount}, correct? (answer yes/no, or type the right amount)",
 }
 
