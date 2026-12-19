@@ -94,11 +94,33 @@ def test_missing_evidence_gives_insufficient_evidence_not_low_score():
     load_merchant_facts(led, m)   # UPI + repayment only; nothing declared
     memo = build_memo(led, m, version="v1")
     assert memo["scenarios"]["status"] == "insufficient_evidence"
-    assert "operating_expenses" in memo["scenarios"]["missing"]
+    for f in ("rent", "wages", "utilities"):
+        assert f in memo["scenarios"]["missing"]
     assert memo["repayment_capacity"]["status"] == "insufficient_evidence"
     assert memo["dimensions"]["financial_condition"]["status"] == "insufficient_evidence"
     # and it is NOT expressed as a low score
     assert "score" not in json.dumps(memo["dimensions"]).lower()
+
+
+def test_partial_missing_opex_is_not_treated_as_zero():
+    """Regression: missing rent/wages/utilities must yield insufficient_evidence,
+    never a clean indicative_range computed as if opex were ₹0."""
+    led, m = _full_ledger()
+    # remove wages + utilities declarations (supersede is not needed; build a
+    # fresh ledger without them)
+    led2 = EvidenceLedger(m["id"])
+    load_merchant_facts(led2, m)
+    for k, v in {"monthly_sales_inr": 150000, "cash_sales_inr": 40000,
+                 "inventory_purchase_inr": 40000, "rent_inr": 8000}.items():
+        led2.add_fact(field=k, value=v, source_type="interview",
+                      verification_status="merchant_declared")
+    comps, _ = build_component_table(led2)
+    flows = scenario_flows(comps, led2)
+    assert flows["status"] == "insufficient_evidence"
+    assert "wages" in flows["missing"] and "utilities" in flows["missing"]
+    cap = repayment_capacity(led2, flows)
+    assert cap["status"] == "insufficient_evidence"
+    assert cap.get("indicative_principal_inr") is None
 
 
 def test_emi_math_roundtrip():

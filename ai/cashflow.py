@@ -245,6 +245,10 @@ def scenario_flows(comps: list[Component], ledger: EvidenceLedger,
     cash_corr = val("cash_revenue_corroborated")
     other_dig = val("other_digital_revenue")
     cogs = val("cogs_estimate")
+    # rent, wages and utilities are ESSENTIAL opex: if any is missing it is
+    # NOT treated as zero — the flow is insufficient_evidence instead.
+    # other_opex may be absent (treated as zero) but is always disclosed.
+    ESSENTIAL_OPEX = ("rent", "wages", "utilities")
     opex_fields = ["rent", "wages", "utilities", "other_opex"]
     opex_known = [val(f) for f in opex_fields]
     opex_total = sum(v for v in opex_known if v is not None)
@@ -256,8 +260,9 @@ def scenario_flows(comps: list[Component], ledger: EvidenceLedger,
         missing_essential.append("upi_revenue")
     if cogs is None:
         missing_essential.append("cogs_estimate")
-    if not any(v is not None for v in opex_known):
-        missing_essential.append("operating_expenses")
+    for f in ESSENTIAL_OPEX:
+        if val(f) is None:
+            missing_essential.append(f)
 
     if missing_essential:
         return {"status": "insufficient_evidence",
@@ -316,7 +321,9 @@ def scenario_flows(comps: list[Component], ledger: EvidenceLedger,
             "opex_missing_fields": opex_missing,
             "note": ("Ranges, not point promises. Conservative counts verified "
                      "UPI revenue only; document-supported cash is a labelled "
-                     "derived estimate counted in base and upside.")}
+                     "derived estimate counted in base and upside. Missing "
+                     "rent/wages/utilities make the flow insufficient_evidence "
+                     "— missing opex is never treated as zero.")}
 
 
 def upi_trend_stats(daily: list[dict]) -> dict:
