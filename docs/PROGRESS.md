@@ -104,3 +104,10 @@
 - Blocker documented in docs/KANNADA_TODO.md: agent Kannada generation was
   unreliable this pass (ASCII leakage / malformed output); needs native
   review or a verified retry.
+
+## Pilot Phase A — S0 design
+- Tagged demo-final-v1, branched pilot-mvp. Streamlit 1.65.0 already has
+  st.login/st.user/st.logout (OIDC) — no upgrade needed.
+- docs/PILOT_DESIGN.md: modes, OIDC+dev_fake auth, SQLAlchemy/Alembic schema,
+  Principal-first repos, PlatformDataProvider + uploaded_statement policy,
+  consent gate, quotas, CLI admin. Demo mode untouched.
