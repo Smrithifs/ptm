@@ -684,7 +684,7 @@ class Repo:
         self._case_owned(principal, case_id)
         return [dict(r) for r in self.s.execute(
             select(m.case_turns).where(m.case_turns.c.case_id == case_id)
-            .order_by(m.case_turns.c.seq)).mappings()]
+            .order_by(m.case_turns.c.seq, m.case_turns.c.ts)).mappings()]
 
     def save_facts(self, principal: Principal, case_id: str,
                    facts: list) -> int:

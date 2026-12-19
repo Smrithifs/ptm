@@ -389,8 +389,11 @@ def _result_to_facts(result: dict, merchant_id: str, doc_ref: str) -> list[Fact]
 def read_document(image_bytes: bytes, mime_type: str, merchant_id: str,
                   known_documents: Optional[list[dict]] = None,
                   document_id: Optional[str] = None,
-                  ctx=None) -> dict:
+                  ctx=None, use_recorded: bool = False) -> dict:
     """Classify, extract, validate and ledger an uploaded document image.
+
+    use_recorded=True forces the recorded extraction of a bundled demo file
+    (no network), even when a live provider is configured.
 
     Returns a result dict: document_type, status ('ok' | 'needs_verification' |
     'duplicate' | 'other' | 'no_recording'), facts, issues, fingerprint.
@@ -403,7 +406,7 @@ def read_document(image_bytes: bytes, mime_type: str, merchant_id: str,
     doc_ref = document_id or f"doc_{hashlib.sha256(image_bytes).hexdigest()[:12]}"
 
     from ai import llm as _llm
-    if _llm.demo_mode() or _llm.provider_name() == "mock" or not _llm.api_key():
+    if use_recorded or _llm.demo_mode() or _llm.provider_name() == "mock" or not _llm.api_key():
         recorded = _demo_extraction(image_bytes)
         if recorded is None:
             return {"document_type": "other", "status": "no_recording",

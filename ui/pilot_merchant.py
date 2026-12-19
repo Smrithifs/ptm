@@ -16,7 +16,8 @@ from pilot import services, web
 from pilot.config import PilotConfig
 from pilot.filestore import build_filestore
 from pilot.repo import Repo
-from pilot import db
+from ui import components as c
+from ui.theme import html, text
 
 CONSENT_TEXT = {
     "account_terms": ("I agree to the pilot terms of service (synthetic/test "
@@ -102,7 +103,16 @@ def _interview_step(repo, principal, case_id, cfg):
     if q is None:
         st.success("Interview complete — all questions answered or declined.")
         return
-    st.markdown(f"**Assistant:** {q['text']}")
+    html(f'<p class="bc-q">{text(q["text"])}</p>')
+    if q.get("reason") == "confirm":
+        y, n = st.columns(2)
+        if y.button("Yes, that's right", type="primary", key=f"y_{case_id}_{q['seq']}"):
+            eb.answer(repo, principal, case_id, "yes")
+            st.rerun()
+        if n.button("No, ask again", key=f"n_{case_id}_{q['seq']}"):
+            eb.answer(repo, principal, case_id, "no")
+            st.rerun()
+        return
     if q.get("clarify"):
         st.caption("Follow-up: documents and your earlier answer differ — "
                    "please clarify.")
@@ -110,18 +120,14 @@ def _interview_step(repo, principal, case_id, cfg):
     if st.button("Send", key=f"send_{case_id}_{q['seq']}") and answer.strip():
         try:
             res = eb.answer(repo, principal, case_id, answer)
-            if res.get("status") == "confirm":
-                st.info(f"Please confirm: {res.get('proposed')}")
-                if st.button("Yes, that's right",
-                             key=f"conf_{case_id}_{q['seq']}"):
-                    eb.answer(repo, principal, case_id, "yes")
-                    st.rerun()
-            elif res.get("status") in {"extract_failed", "handoff"}:
-                st.warning(res.get("note") or "Couldn't parse that — "
-                           "try again or say 'I don't know'.")
-            st.rerun()
         except Exception as exc:
             st.error(f"Could not record answer: {exc}")
+            return
+        if res.get("status") in {"extract_failed", "handoff"}:
+            st.warning(res.get("note") or "That answer wasn't clear. "
+                       "Try again or say 'I don't know'.")
+            return
+        st.rerun()
 
 
 def _upload(repo, principal, case_id, cfg):
@@ -176,6 +182,9 @@ def _sharing(repo, principal, case_id):
     st.caption("Sharing grants that organisation's lenders read access to "
                "this case's evidence and memo. You can withdraw anytime.")
     if st.button("Submit case for review"):
+        # lenders pin their decision to a saved memo version
+        n = len(repo.memos(principal, case_id)) + 1
+        eb.save_memo_version(repo, principal, case_id, f"v{n}")
         services.submit_case(repo, principal, case_id, choice)
         st.rerun()
 
@@ -191,11 +200,16 @@ def _case_view(repo, principal, case_id, cfg):
     st.caption(f"{prog['questions_answered']} questions answered · "
                f"{prog['documents_uploaded']} documents · "
                f"shared={prog['shared']}")
-    _interview_step(repo, principal, case_id, cfg)
-    st.divider()
-    _upload(repo, principal, case_id, cfg)
-    st.divider()
-    _sharing(repo, principal, case_id)
+    left, right = st.columns([6, 5], gap="medium")
+    with left, st.container(key="talk"):
+        _interview_step(repo, principal, case_id, cfg)
+    with right:
+        with st.container(key="proof"):
+            c.proof_bar(eb.build_case_memo(repo, principal, case_id), "You")
+        with st.container(key="docs"):
+            _upload(repo, principal, case_id, cfg)
+        with st.container(key="sheet"):
+            _sharing(repo, principal, case_id)
     st.divider()
     if st.button("Back to dashboard"):
         web.set_session_case(None)
@@ -206,23 +220,20 @@ def render(principal, cfg: PilotConfig) -> None:
     st.header("Merchant workspace")
     st.caption(f"Signed in as {principal.email} "
                f"({principal.role_family}) · pilot mode")
-    with db.session() as s:
+    with web.unit_of_work() as s:
         repo = Repo(s)
         if repo.get_merchant_profile(principal) is None:
             _onboarding(repo, principal)
-            s.commit()
             return
         ok = _consent_banner(repo, principal)
-        s.commit()
     if not ok:
         st.info("Complete the consent step to continue. You can still "
                 "answer questions manually — uploads and voice need AI "
                 "processing consent.")
-    with db.session() as s:
+    with web.unit_of_work() as s:
         repo = Repo(s)
         cid = web.session_case_id()
         if cid:
             _case_view(repo, principal, cid, cfg)
         else:
             _dashboard(repo, principal, cfg)
-        s.commit()

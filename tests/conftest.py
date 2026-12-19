@@ -2,6 +2,14 @@
 SQLite, fake identities, no network, no real IdP."""
 from __future__ import annotations
 
+import os
+
+# Keep the suite offline whatever the developer's .env says. load_dotenv()
+# never overrides variables that already exist, so set them before importing
+# the app: a real LLM_API_KEY must not leak into tests.
+os.environ.update(LLM_PROVIDER="mock", LLM_API_KEY="", LLM_MODEL="",
+                  DEMO_MODE="", APP_MODE="")
+
 from contextlib import contextmanager
 from types import SimpleNamespace
 

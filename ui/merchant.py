@@ -1,216 +1,253 @@
-"""Merchant-facing view: language pick, chat-style adaptive interview,
-document upload with extraction confirmation, progress.
+"""Merchant screen: one question at a time, with the proof building beside it.
 
-Voice input is record-and-transcribe (not a live voice conversation): the
-transcript is shown for the merchant to confirm before it is used.
+Voice is record-and-transcribe, not a live conversation: the transcript is
+always shown for the merchant to check before it becomes an answer.
 """
 from __future__ import annotations
 
+import json
+
 import streamlit as st
 
-from ai import llm
-from ai.bill_reader import read_document, ingest_document
 from ai.credit_memo import build_memo
-from ai.evidence import EvidenceLedger
-from ai.interview import InterviewEngine, LANG_NAMES, SLOTS, transcribe
-from ai.platform_facts import load_merchant_facts
+from ai.interview import SLOT_BY_ID, SLOTS, InterviewEngine, transcribe
 from ai.store import CaseStore
-from data.synthetic_merchants import load_merchants
+from ui import components as c
+from ui import demo_case as dc
+from ui.theme import html, indian, text
 
-DB_PATH = "bolo_credit.db"
-
-
-def _store() -> CaseStore:
-    return CaseStore(DB_PATH)
-
-
-def _get_or_create_case(store: CaseStore, merchant_id: str, lang: str) -> str:
-    """One open case per merchant in this prototype (session-cached)."""
-    key = f"case_{merchant_id}"
-    if key in st.session_state:
-        return st.session_state[key]
-    # reuse an existing open case for this merchant if present
-    for c in store.list_cases():
-        if c["merchant_id"] == merchant_id and c["status"] == "open":
-            st.session_state[key] = c["case_id"]
-            return c["case_id"]
-    case_id = store.create_case(merchant_id, lang)
-    st.session_state[key] = case_id
-    return case_id
+LANGS = {"en": "English", "hi": "हिन्दी", "kn": "ಕನ್ನಡ"}
+SPEECH = {"en": "en-IN", "hi": "hi-IN", "kn": "kn-IN"}
+YES_NO = {"en": ("Yes, correct", "No"), "hi": ("हाँ, सही है", "नहीं"), "kn": ("ಹೌದು, ಸರಿ", "ಇಲ್ಲ")}
 
 
-def _engine(store: CaseStore, merchant: dict, case_id: str, lang: str):
-    """Rebuild engine state from the persisted ledger + turns."""
+def _case(store: CaseStore, merchant: dict, lang: str) -> str:
+    key = f"case_{merchant['id']}"
+    if key not in st.session_state:
+        found = next((x for x in store.list_cases() if x["merchant_id"] == merchant["id"]
+                      and x["status"] == "open"), None)
+        st.session_state[key] = (found["case_id"] if found
+                                 else dc.new_case(store, merchant, lang)[0])
+    return st.session_state[key]
+
+
+def _engine(store: CaseStore, merchant: dict, case_id: str, lang: str) -> InterviewEngine:
     key = f"engine_{case_id}"
-    if key in st.session_state:
-        return st.session_state[key]
-    ledger = store.load_ledger(case_id, merchant["id"])
-    if not ledger.all():
-        load_merchant_facts(ledger, merchant)
-        store.save_facts(case_id, ledger.all())
-    # The engine derives answered/declined state from the ledger facts and
-    # the persisted turns itself — a restored engine never re-asks.
-    eng = InterviewEngine(ledger, lang, turns=store.turns(case_id))
-    st.session_state[key] = eng
+    eng = st.session_state.get(key)
+    if eng is None:
+        eng = InterviewEngine(store.load_ledger(case_id, merchant["id"]), lang,
+                              turns=store.turns(case_id))
+        st.session_state[key] = eng
+    if eng.lang != lang:                # re-ask the open question in the new language
+        eng.lang = lang
+        eng._current = eng._pending_confirm = None
     return eng
 
 
+def _listen(question: str, lang: str) -> None:
+    """Reads the question aloud with the browser's own voice (nothing is sent)."""
+    payload = json.dumps({"t": question, "l": SPEECH[lang]}).replace("<", "\\u003c")
+    st.iframe(f"""<style>body{{margin:0;font-family:system-ui}}button{{font:600 15px system-ui;
+      color:#8E1B2E;background:#fff;border:1px solid #D5D9E3;border-radius:8px;padding:9px 15px;cursor:pointer}}
+      button:hover{{border-color:#8E1B2E}}button:focus-visible{{outline:2px solid #8E1B2E;outline-offset:-3px}}
+      span{{font-size:14px;color:#586078;margin-left:10px}}</style>
+      <button id=b>Listen to the question</button><span id=s role=status></span><script>
+      const q={payload},s=window.speechSynthesis,m=document.getElementById('s');if(s)s.getVoices();
+      document.getElementById('b').onclick=()=>{{if(!s){{m.textContent='Not supported in this browser';return}}
+      const v=s.getVoices().find(v=>v.lang.replace('_','-').startsWith(q.l.slice(0,2)));
+      if(!v){{m.textContent='No voice for this language on this device';return}}
+      m.textContent='';s.cancel();const u=new SpeechSynthesisUtterance(q.t);u.voice=v;u.lang=v.lang;u.rate=.92;s.speak(u)}}
+      </script>""", height=44)
+
+
+def _respond(store, case_id, eng, merchant, answer, via="") -> None:
+    res = dc.submit(store, case_id, eng, merchant, answer, via)
+    if res["status"] in ("extract_failed", "handoff"):
+        st.session_state["flash"] = (
+            "That answer wasn't clear. " + res.get("note", "").capitalize() + "."
+            if res["status"] == "extract_failed" else
+            "Skipped for now. A person will follow up on that question.")
+    st.rerun()
+
+
+def _question(store, case_id, eng, merchant, lang, live_ai: bool) -> None:
+    q = eng.next_question()
+    answered = sum(1 for v in eng.answered.values() if v != "declined")
+    if q is None:
+        st.progress(1.0, text=f"Interview finished, {answered} answers recorded")
+        html('<p class="bc-q">Thank you. That is everything we need to ask.</p>')
+        st.write("Add an invoice or khata page to back up your answers.")
+        return
+    done = len(set(eng.answered) | eng.declined)
+    st.progress(min(1.0, done / len(SLOTS)), text=f"{done} of {len(SLOTS)} topics covered")
+    if flash := st.session_state.pop("flash", None):
+        st.warning(flash)
+    if q.reason in ("followup", "clarify"):
+        html('<div class="bc-why">Asked because your answer and the records differ.</div>')
+    html(f'<p class="bc-q" lang="{lang}">{text(q.text)}</p>')
+    _listen(indian(q.text), lang)
+    uid = f"{case_id}_{len(eng.history)}_{q.reason}_{lang}"
+
+    if q.reason == "confirm":
+        yes, no = YES_NO[lang]
+        a, b, _ = st.columns([2, 1, 1])
+        if a.button(yes, type="primary", key=f"y_{uid}", width="stretch"):
+            _respond(store, case_id, eng, merchant, "yes")
+        if b.button(no, key=f"n_{uid}", width="stretch"):
+            _respond(store, case_id, eng, merchant, "no")
+        return
+
+    if live_ai:
+        audio = st.audio_input("Speak your answer", key=f"au_{uid}")
+        tx_key = f"tx_{uid}"
+        if audio is not None and tx_key not in st.session_state:
+            with st.spinner("Writing down what you said…"):
+                try:
+                    st.session_state[tx_key] = transcribe(audio.getvalue(), lang,
+                                                          ctx=dc.ai_context(case_id))
+                except Exception as exc:
+                    st.error(f"Could not transcribe: {exc} You can type the answer below.")
+        if heard := st.session_state.get(tx_key):
+            html(f'<div class="bc-issue"><h4>We heard</h4><p>{text(heard)}</p></div>')
+            if st.button("Use this answer", type="primary", key=f"use_{uid}"):
+                _respond(store, case_id, eng, merchant, heard, "voice transcript")
+    with st.form(f"f_{uid}", border=False):
+        typed = st.text_input("Or type it" if live_ai else "Your answer",
+                              placeholder="For example 2 lakh" if
+                              SLOT_BY_ID[q.slot_id].kind == "money" else "")
+        a, b, _ = st.columns([2, 2, 1])
+        sent = a.form_submit_button("Save answer", type="secondary" if live_ai else "primary",
+                                    width="stretch")
+        skip = b.form_submit_button("I don't know", width="stretch")
+    if skip:
+        _respond(store, case_id, eng, merchant, "don't know")
+    if sent:
+        if typed.strip():
+            _respond(store, case_id, eng, merchant, typed)
+        st.warning("Type an answer, or choose “I don't know”.")
+
+
+def _answers(eng: InterviewEngine) -> None:
+    rows = []
+    for slot in SLOTS:
+        fact = next((eng.ledger.latest(f) for f in slot.ledger_fields
+                     if eng.ledger.latest(f)), None)
+        if fact is not None:
+            rows.append((c.label(fact.field), c.money(fact.field, fact.value)))
+        elif slot.slot_id in eng.declined:
+            rows.append((c.label(slot.ledger_fields[0]), "Not known"))
+    if rows:
+        with st.expander(f"Answers so far ({len(rows)})"):
+            html('<div class="bc-log">' + "".join(
+                f'<div class="bc-said"><span>{text(a)}</span><b>{text(b)}</b></div>'
+                for a, b in rows) + "</div>")
+
+
+def _read(store, case_id, merchant, data, mime, sample: bool, live_ai: bool) -> None:
+    recorded = sample and not live_ai
+    if recorded:
+        st.session_state["doc_note"] = "Showing the recorded reading of this sample."
+    with st.spinner("Reading the document…"):
+        try:
+            out = dc.read(store, case_id, merchant, data, mime, recorded=recorded)
+        except Exception as exc:
+            if not sample:
+                st.error(f"Could not read this photo: {exc}")
+                return
+            out = dc.read(store, case_id, merchant, data, mime, recorded=True)
+            st.session_state["doc_note"] = "Live reading was unavailable. This is the recorded sample reading."
+    st.session_state[f"doc_{case_id}"] = (out, data)
+    st.rerun()
+
+
+def _documents(store, case_id, eng, merchant, live_ai: bool) -> None:
+    st.subheader("Bills and khata")
+    have = {d["document_id"] for d in store.documents(case_id)}
+    pending = st.session_state.get(f"doc_{case_id}")
+    if pending:
+        out, data = pending
+        kind = {"khata": "Khata page", "supplier_invoice": "Supplier invoice"}.get(
+            out["document_type"], "Unrecognised document")
+        if note := st.session_state.get("doc_note"):
+            st.info(note)
+        a, b = st.columns([2, 3])
+        a.image(data, width="stretch")
+        with b:
+            st.markdown(f"**{kind}**")
+            html('<div class="bc-log">' + "".join(
+                f'<div class="bc-said"><span>{text(c.label(f.field))}</span>'
+                f'<b>{text(c.money(f.field, f.value))}</b></div>' for f in out["facts"]) + "</div>")
+            for issue in out.get("issues", []):
+                st.warning(indian(str(issue)))
+            duplicate = out["status"] == "duplicate" or out.get("document_id") in have
+            if duplicate:
+                st.warning("This document is already in the evidence, so it won't be counted twice.")
+            if out["facts"] and not duplicate and st.button(
+                    "These are right, add them", type="primary", key=f"ok_{case_id}", width="stretch"):
+                dc.accept_document(store, case_id, eng.ledger, merchant, out)
+                eng.report = None
+                st.session_state.pop(f"doc_{case_id}")
+                st.session_state.pop("doc_note", None)
+                st.rerun()
+            if st.button("Discard", key=f"no_{case_id}", width="stretch"):
+                st.session_state.pop(f"doc_{case_id}")
+                st.session_state.pop("doc_note", None)
+                st.rerun()
+        return
+    for d in store.documents(case_id):
+        st.markdown(f":material/check: {'Khata page' if d['document_type'] == 'khata' else 'Supplier invoice'} added")
+    if merchant.get("demo"):
+        cols = st.columns(len(dc.SAMPLE_DOCS))
+        for col, (name, path) in zip(cols, dc.SAMPLE_DOCS.items()):
+            if col.button(f"Sample {name.lower()}", key=f"s_{name}_{case_id}",
+                          icon=":material/receipt_long:", width="stretch"):
+                _read(store, case_id, merchant, path.read_bytes(), "image/png", sample=True,
+                      live_ai=live_ai)
+    if live_ai:
+        up = st.file_uploader("Add a photo", type=["jpg", "jpeg", "png"], key=f"up_{case_id}")
+        if up is not None and st.button("Read this photo", type="primary", key=f"rd_{case_id}"):
+            _read(store, case_id, merchant, up.getvalue(), up.type, sample=False,
+                  live_ai=live_ai)
+
+
 def render(merchant: dict) -> None:
-    st.header("Merchant view")
-    st.caption("Role selector is a convenience, not access control. "
-               "All data is synthetic.")
-
-    lang_label = st.radio("Interview language",
-                          ["English", "Hindi", "Kannada"], horizontal=True,
-                          index=["English", "Hindi", "Kannada"].index(
-                              {"en": "English", "hi": "Hindi", "kn": "Kannada"}
-                              .get(merchant.get("language", "en"), "English")))
-    lang = {"English": "en", "Hindi": "hi", "Kannada": "kn"}[lang_label]
-
-    store = _store()
-    case_id = _get_or_create_case(store, merchant["id"], lang)
+    store = CaseStore(dc.DB_PATH)
+    default = merchant.get("language", "en")
+    a, b = st.columns([3, 2], vertical_alignment="bottom")
+    with a:
+        st.header(merchant["name"])
+        st.caption(f"{merchant['shop_type']}, {merchant['city']}. Synthetic merchant.")
+    lang = b.segmented_control("Interview language", list(LANGS), format_func=LANGS.get,
+                               default=default, required=True, key=f"lang_{merchant['id']}")
+    case_id = _case(store, merchant, lang)
     eng = _engine(store, merchant, case_id, lang)
 
-    c1, c2 = st.columns(2)
-    c1.metric("UPI monthly average", f"₹{merchant['upi_monthly_avg_inr']:,.0f}")
-    c2.metric("Case", case_id)
-
-    # ---- interview -------------------------------------------------
-    st.subheader("Interview")
-    if eng.done_reason:
-        st.success(f"Interview complete ({eng.done_reason}). "
-                   f"{len(eng.answered)} slots answered, "
-                   f"{len(eng.declined)} declined.")
-        for note in eng.handoff_notes:
-            st.warning(note)
-    else:
-        q = eng.next_question()
-        if q is not None:
-            st.markdown(f"**AI:** {q.text}")
-            if q.reason == "followup":
-                st.caption("This follow-up was triggered by a discrepancy found "
-                           "in your documents/answers.")
-            answer = st.text_area("Your answer", key=f"ans_{case_id}_{q.seq}",
-                                  height=80)
-            b1, b2, b3 = st.columns([2, 1, 1])
-            if b1.button("Submit answer", type="primary",
-                         key=f"sub_{case_id}_{q.seq}"):
-                if not answer.strip():
-                    st.warning("Type an answer or choose 'I don't know'.")
-                else:
-                    res = eng.answer(answer)
-                    store.add_turn(case_id, {
-                        "seq": q.seq, "slot": q.slot_id, "question": q.text,
-                        "answer_text": answer, "status": res["status"],
-                        "fact_id": res.get("fact_id"), "note": res.get("note", "")})
-                    store.save_facts(case_id, eng.ledger.all())
-                    st.rerun()
-            if b2.button("I don't know", key=f"dk_{case_id}_{q.seq}"):
-                res = eng.answer("don't know")
-                store.add_turn(case_id, {
-                    "seq": q.seq, "slot": q.slot_id, "question": q.text,
-                    "answer_text": "don't know", "status": res["status"],
-                    "note": res.get("note", "")})
-                store.save_facts(case_id, eng.ledger.all())
+    left, right = st.columns([6, 5], gap="medium")
+    with left, st.container(key="talk"):
+        live_ai = False
+        if dc.offline():
+            st.caption("Offline demo: typed answers and sample documents only.")
+        else:
+            live_ai = st.toggle("**Answer by voice and add photos**", key=f"consent_{case_id}")
+            st.caption("Your recordings and photos are sent to the AI provider "
+                       "only while this is on.")
+        _question(store, case_id, eng, merchant, lang, live_ai)
+        _answers(eng)
+    with right:
+        with st.container(key="proof"):
+            memo = build_memo(eng.ledger, merchant, documents=dc.documents(store, case_id),
+                              version="live")
+            c.proof_bar(memo, merchant["name"])
+        with st.container(key="docs"):
+            _documents(store, case_id, eng, merchant, live_ai)
+        with st.container(horizontal=True):
+            if merchant.get("demo") and not eng.done_reason and st.button(
+                    "Fill sample answers", icon=":material/fast_forward:", key=f"fill_{case_id}"):
+                dc.fill_sample_answers(store, case_id, eng, merchant)
                 st.rerun()
-            # voice: record -> transcribe -> confirm -> submit as text
-            audio = st.audio_input("Record answer (transcribed, not live voice)",
-                                   key=f"au_{case_id}_{q.seq}")
-            if audio is not None and st.button("Transcribe",
-                                               key=f"tr_{case_id}_{q.seq}"):
-                try:
-                    st.session_state[f"tx_{case_id}_{q.seq}"] = transcribe(
-                        audio.getvalue(), lang)
-                except Exception as exc:
-                    st.error(f"Transcription failed: {type(exc).__name__}")
-            tx = st.session_state.get(f"tx_{case_id}_{q.seq}")
-            if tx:
-                st.info(f"Transcript: {tx}")
-                if st.button("Use this transcript as my answer",
-                             key=f"use_{case_id}_{q.seq}"):
-                    res = eng.answer(tx)
-                    store.add_turn(case_id, {
-                        "seq": q.seq, "slot": q.slot_id, "question": q.text,
-                        "answer_text": tx, "status": res["status"],
-                        "fact_id": res.get("fact_id"),
-                        "note": "via voice transcript"})
-                    store.save_facts(case_id, eng.ledger.all())
-                    st.rerun()
-
-    # ---- documents -------------------------------------------------
-    st.subheader("Upload documents")
-    st.caption("Khata page or supplier invoice (JPG/PNG). In demo mode only "
-               "pre-recorded demo files can be read.")
-    up = st.file_uploader("Document photo", type=["jpg", "jpeg", "png"],
-                          key=f"up_{case_id}")
-    if up is not None and st.button("Read document", key=f"rd_{case_id}"):
-        known = [{"document_id": d["document_id"],
-                  "document_type": d.get("extraction", {}).get("document_type"),
-                  "fingerprint": d.get("fingerprint")}
-                 for d in store.documents(case_id)]
-        try:
-            out = read_document(up.getvalue(), up.type, merchant["id"],
-                                known_documents=known)
-        except Exception as exc:
-            st.error(f"Read failed: {type(exc).__name__}: {exc}")
-            out = None
-        if out is not None:
-            st.session_state[f"docout_{case_id}"] = out
-            store.save_document(case_id, out)
-            st.rerun()
-
-    out = st.session_state.get(f"docout_{case_id}")
-    if out:
-        st.markdown(f"**Extracted:** {out['document_type']} "
-                    f"(status: {out['status']}, confidence: {out['confidence']})")
-        for issue in out.get("issues", []):
-            st.warning(issue)
-        if out.get("facts"):
-            st.write("Confirm the extracted values:")
-            for f in out["facts"]:
-                if f.field in ("vendor_name", "invoice_number"):
-                    continue
-                c1, c2 = st.columns([3, 1])
-                c1.write(f"- `{f.field}` = **{f.value}** "
-                         f"({_status_icon(f.verification_status)})")
-                if c2.button("Confirm", key=f"cf_{case_id}_{f.id}"):
-                    eng.ledger.supersede(f.id,
-                                         merchant_confirmation="confirmed")
-                    store.save_facts(case_id, eng.ledger.all())
-                    st.rerun()
-        if st.button("Add to evidence", type="primary", key=f"ing_{case_id}"):
-            ingest_document(out, eng.ledger)
-            store.save_facts(case_id, eng.ledger.all())
-            st.session_state.pop(f"docout_{case_id}", None)
-            st.success("Document facts added; reconciliation re-run.")
-            st.rerun()
-
-    # ---- progress + memo --------------------------------------------
-    st.subheader("Progress")
-    answered = len([s for s in eng.answered.values() if s != "declined"])
-    declined = len(eng.declined)
-    st.progress(min(1.0, answered / max(1, len(SLOTS))),
-                text=f"{answered} answered · {declined} declined · "
-                     f"{len(eng.handoff_notes)} need human follow-up")
-    if eng.report is not None:
-        inc = eng.report.data_inconsistencies
-        st.caption(f"Open discrepancies: "
-                   f"{sum(1 for d in inc if d.needs_followup)} · "
-                   f"missing info: {len(eng.report.missing_information)}")
-
-    if st.button("Save & build memo snapshot", key=f"memo_{case_id}"):
-        docs = store.documents(case_id)
-        memo = build_memo(eng.ledger, merchant, documents=docs,
-                          version=f"snap_{len(store.memos(case_id)) + 1}")
-        store.save_memo(case_id, memo["version"], memo)
-        store.save_facts(case_id, eng.ledger.all())
-        st.success(f"Memo snapshot '{memo['version']}' saved.")
-
-
-def _status_icon(status: str) -> str:
-    return {"source_verified": "platform-verified",
-            "document_extracted": "document-extracted",
-            "merchant_declared": "you declared",
-            "cross_source_corroborated": "corroborated",
-            "unverified": "unverified",
-            "contradictory": "contradictory"}.get(status, status)
+            if st.button("Start a new case", icon=":material/restart_alt:", key=f"new_{case_id}"):
+                store.set_case_status(case_id, "closed")
+                st.session_state.pop(f"case_{merchant['id']}")
+                st.session_state.pop(f"doc_{case_id}", None)
+                st.rerun()
+    store.close()

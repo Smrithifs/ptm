@@ -2,6 +2,8 @@
 rerun (account_status is always re-read from the DB)."""
 from __future__ import annotations
 
+from contextlib import contextmanager
+
 import streamlit as st
 
 from pilot import db
@@ -11,6 +13,25 @@ from pilot.identity import (DEV_FAKE_IDENTITIES, Identity,
 from pilot.policy import Forbidden, NotFound
 from pilot.repo import Repo
 from pilot import services
+
+
+@contextmanager
+def unit_of_work():
+    """One DB transaction per screen render.
+
+    st.rerun()/st.stop() leave the block by raising a BaseException, so a
+    plain `commit()` at the end of the block is skipped and the write is
+    lost. Commit on those; roll back only on real errors."""
+    with db.session() as s:
+        try:
+            yield s
+        except Exception:
+            s.rollback()
+            raise
+        except BaseException:
+            s.commit()
+            raise
+        s.commit()
 
 
 def _dev_fake_identity() -> Identity | None:
@@ -57,7 +78,7 @@ def current_principal(cfg: PilotConfig):
     ident = current_identity(cfg)
     if ident is None:
         return None
-    with db.session() as s:
+    with unit_of_work() as s:       # first login creates the user row
         repo = Repo(s)
         principal = services.ensure_user(repo, ident)
     return principal

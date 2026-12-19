@@ -72,19 +72,40 @@ def _persist_engine_state(repo: Repo, principal: Principal, case_id: str,
     return added
 
 
+def _restore_pending_confirm(eng: InterviewEngine, prior_turns: list[dict]
+                             ) -> None:
+    """Re-open a "You said X, correct?" step after the engine is rebuilt.
+
+    The engine keeps the proposed value in memory only, so without this a
+    later "yes" would be parsed as a fresh (number-less) answer and lost.
+    The replayed history entry is dropped: that turn is already stored."""
+    q = eng.next_question()
+    asked = [t for t in prior_turns if t.get("slot") != "statement_upload"]
+    if q is None or not asked:
+        return
+    last = asked[-1]
+    if last.get("status") == "confirm_pending" \
+            and last.get("slot") == q.slot_id:
+        n = len(eng.history)
+        eng.answer(last.get("answer_text") or "")
+        del eng.history[n:]
+
+
 def next_question(repo: Repo, principal: Principal, case_id: str,
                   lang: Optional[str] = None) -> Optional[dict]:
     """Return the next interview question for the merchant, or None when
     the engine is done. Persists nothing."""
     ledger, case = load_ledger(repo, principal, case_id)
     eng = InterviewEngine(ledger, lang or case.get("lang") or "en",
-                          turns=repo.turns(principal, case_id))
+                          turns=(turns := repo.turns(principal, case_id)))
+    _restore_pending_confirm(eng, turns)
     q = eng.next_question()
     if q is None:
         repo.update_case(principal, case_id, status="in_progress")
         return None
     return {"slot_id": q.slot_id, "text": q.text, "seq": q.seq,
             "clarify": getattr(q, "clarify", False),
+            "reason": q.reason,
             "done_reason": eng.done_reason}
 
 
@@ -99,6 +120,7 @@ def answer(repo: Repo, principal: Principal, case_id: str, text: str
     # The selector is deterministic given ledger+turns: rebuilding the
     # engine and calling next_question() reproduces the exact pending
     # question the merchant was shown.
+    _restore_pending_confirm(eng, prior_turns)
     q = eng.next_question()
     if q is None:
         return {"status": "done", "done_reason": eng.done_reason}
@@ -111,8 +133,9 @@ def answer(repo: Repo, principal: Principal, case_id: str, text: str
             "fact_id": res.get("fact_id"),
             "note": res.get("note", ""),
             "clarified": res.get("clarified", False),
-            "needs_confirm": res.get("needs_confirm", False),
-            "proposed": res.get("proposed"),
+            "needs_confirm": res.get("status") == "confirm",
+            "proposed": res.get("value") if res.get("status") == "confirm"
+            else None,
             "done": eng.done_reason is not None,
             "done_reason": eng.done_reason,
             "next_question": res.get("next_question")}

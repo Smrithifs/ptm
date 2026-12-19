@@ -16,10 +16,15 @@ def _env(name: str, default: str = "") -> str:
 
 
 def app_mode() -> str:
-    """'demo' or 'pilot'. DEMO_MODE=1 forces demo (back-compat)."""
+    """'demo' or 'pilot'. DEMO_MODE=1 forces demo (back-compat).
+
+    With APP_MODE unset, pilot is chosen only when a pilot DATABASE_URL is
+    configured; a fresh clone gets the synthetic demo instead of an error.
+    An explicit APP_MODE=pilot still fails closed on missing config."""
     if _env("DEMO_MODE").lower() in {"1", "true", "yes"}:
         return "demo"
-    mode = _env("APP_MODE", "pilot").lower()
+    mode = _env("APP_MODE").lower() or (
+        "pilot" if _env("DATABASE_URL") else "demo")
     return "demo" if mode == "demo" else "pilot"
 
 

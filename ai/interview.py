@@ -38,9 +38,7 @@ class Slot:
 
 
 # NOTE on translations: hi/kn strings are first-draft and need native-speaker
-# review before any real use (see README + docs/KANNADA_TODO.md). Where a kn
-# template is still English text it is an explicit placeholder, not a
-# translation.
+# review before any real use (see README + docs/KANNADA_TODO.md).
 SLOTS: list[Slot] = [
     Slot("monthly_sales", ("monthly_sales_inr",), "money", {
         "en": "What are your total sales in a typical month (in rupees)?",
@@ -82,27 +80,23 @@ SLOTS: list[Slot] = [
     Slot("wages", ("wages_inr",), "money", {
         "en": "Monthly wages/salary you pay to staff?",
         "hi": "कर्मचारियों को दिया जाने वाला मासिक वेतन कितना है?",
-        # TODO-kn: English placeholder pending native review (see docs/KANNADA_TODO.md)
-        "kn": "Monthly wages/salary you pay to staff?",
+        "kn": "ನಿಮ್ಮ ಸಿಬ್ಬಂದಿಗೆ ತಿಂಗಳಿಗೆ ಎಷ್ಟು ಸಂಬಳ ಕೊಡುತ್ತೀರಿ?",
     }, False),
     Slot("utilities", ("utilities_inr",), "money", {
         "en": "Monthly electricity, water and phone/internet bills roughly?",
         "hi": "बिजली, पानी और फोन/इंटरनेट के मासिक बिल लगभग कितने?",
-        # TODO-kn: English placeholder pending native review
-        "kn": "Monthly electricity, water and phone/internet bills roughly?",
+        "kn": "ವಿದ್ಯುತ್, ನೀರು ಮತ್ತು ಫೋನ್/ಇಂಟರ್ನೆಟ್ ಬಿಲ್ ತಿಂಗಳಿಗೆ ಸುಮಾರು ಎಷ್ಟು?",
     }, False),
     Slot("receivables", ("receivables_inr",), "money", {
         "en": "How much do customers currently owe you (udhaar/credit you gave)?",
         # hi rewritten so direction is unambiguous: customers owe the MERCHANT.
         "hi": "आपके ग्राहकों ने आपसे उधार (credit) में कुल कितनी राशि ली है?",
-        # TODO-kn: English placeholder pending native review
-        "kn": "How much do customers currently owe you (udhaar/credit you gave)?",
+        "kn": "ಗ್ರಾಹಕರು ನಿಮಗೆ ಕೊಡಬೇಕಾದ ಉದ್ರಿ (ಸಾಲ) ಈಗ ಒಟ್ಟು ಎಷ್ಟು?",
     }),
     Slot("existing_debt", ("existing_debt_inr",), "money", {
         "en": "Any other loans or borrowings you are repaying? Total outstanding amount?",
         "hi": "क्या आप कोई और लोन चुका रहे हैं? कुल बाकी राशि कितनी है?",
-        # TODO-kn: English placeholder pending native review
-        "kn": "You have other loans? Total outstanding amount?",
+        "kn": "ನೀವು ಬೇರೆ ಯಾವುದಾದರೂ ಸಾಲ ತೀರಿಸುತ್ತಿದ್ದೀರಾ? ಒಟ್ಟು ಎಷ್ಟು ಬಾಕಿ ಇದೆ?",
     }),
     Slot("monthly_instalment", ("monthly_debt_service_inr",), "money", {
         "en": "What is the total monthly instalment (EMI) you pay on all loans?",
@@ -112,14 +106,12 @@ SLOTS: list[Slot] = [
     Slot("loan_purpose", ("loan_purpose",), "text", {
         "en": "What is this loan for? (e.g. restock, expand, equipment)",
         "hi": "यह लोन किस काम के लिए है? (जैसे माल भरना, विस्तार, उपकरण)",
-        # TODO-kn: English placeholder pending native review
-        "kn": "What is this loan for? (e.g. restock, expand, equipment)",
+        "kn": "ಈ ಸಾಲ ಯಾವ ಉದ್ದೇಶಕ್ಕೆ ಬೇಕು? (ಉದಾ: ಸರಕು ಖರೀದಿ, ಅಂಗಡಿ ವಿಸ್ತರಣೆ, ಉಪಕರಣ)",
     }),
     Slot("requested_amount", ("requested_amount_inr",), "money", {
         "en": "How much money do you want to borrow, in rupees?",
         "hi": "आपको कितनी रकम (रुपयों में) चाहिए?",
-        # TODO-kn: English placeholder pending native review
-        "kn": "How much money do you want to borrow, in rupees?",
+        "kn": "ನಿಮಗೆ ಎಷ್ಟು ಸಾಲ ಬೇಕು (ರೂಪಾಯಿಗಳಲ್ಲಿ)?",
     }),
 ]
 
@@ -175,8 +167,7 @@ NEGATE_PHRASES = {
 CONFIRM_TEMPLATES = {
     "en": "You said {amount}, correct? (answer yes/no, or type the right amount)",
     "hi": "आपने {amount} कहा, क्या यह सही है? (हाँ/नहीं कहें, या सही रकम लिखें)",
-    # kn falls back to English pending native review (see docs/KANNADA_TODO.md)
-    "kn": "You said {amount}, correct? (answer yes/no, or type the right amount)",
+    "kn": "ನೀವು {amount} ಎಂದು ಹೇಳಿದ್ದೀರಿ, ಸರಿಯೇ? (ಹೌದು/ಇಲ್ಲ ಎಂದು ಹೇಳಿ, ಅಥವಾ ಸರಿಯಾದ ಮೊತ್ತ ಬರೆಯಿರಿ)",
 }
 
 # ------------------------------------------------------- number parsing
@@ -206,6 +197,8 @@ WORD_NUM_KN = {  # romanized Kannada + script (native review pending)
     "elu": 7, "entu": 8, "omtu": 9, "hattu": 10,
     "ಒಂದು": 1, "ಎರಡು": 2, "ಮೂರು": 3, "ನಾಲ್ಕು": 4, "ಐದು": 5, "ಆರು": 6,
     "ಏಳು": 7, "ಎಂಟು": 8, "ಒಂಬತ್ತು": 9, "ಹತ್ತು": 10,
+    "ಇಪ್ಪತ್ತು": 20, "ಮೂವತ್ತು": 30, "ನಲವತ್ತು": 40, "ಐವತ್ತು": 50,
+    "ಅರವತ್ತು": 60, "ಎಪ್ಪತ್ತು": 70, "ಎಂಬತ್ತು": 80, "ತೊಂಬತ್ತು": 90,
 }
 NUM_WORDS = {**WORD_NUM, **WORD_NUM_HI, **WORD_NUM_KN}
 
@@ -213,13 +206,13 @@ SCALE_WORDS = {
     "lakh": 100_000, "lakhs": 100_000, "lac": 100_000, "laksha": 100_000,
     "thousand": 1_000, "thousands": 1_000,
     "hazaar": 1_000, "hazar": 1_000, "hazars": 1_000, "k": 1_000,
-    "savira": 1_000, "savra": 1_000, "saavira": 100_000,
+    "savira": 1_000, "savra": 1_000, "saavira": 1_000,
     "hundred": 100, "sau": 100, "nooru": 100,
     "लाख": 100_000, "हज़ार": 1_000, "हजार": 1_000, "सौ": 100,
-    "ಲಕ್ಷ": 100_000, "ನೂರು": 100,
+    "ಲಕ್ಷ": 100_000, "ಸಾವಿರ": 1_000, "ನೂರು": 100,
 }
 
-_DEV_DIGITS = str.maketrans("०१२३४५६७८९", "0123456789")
+_DEV_DIGITS = str.maketrans("०१२३४५६७८९೦೧೨೩೪೫೬೭೮೯", "0123456789" * 2)
 # letter tokens may contain combining marks (Devanagari vowel signs, nukta)
 # so conjuncts like 'पचास' stay one token
 _TOKEN_RE = re.compile(
@@ -474,7 +467,10 @@ class InterviewEngine:
                     t.get("note") or f"Slot '{sid}' handed off to a human.")
             if status == "clarify":
                 self._clarify_asked.add(sid)
-            self._asked_slots.append(sid)
+            # a pending "you said X, correct?" is not a new question, so it
+            # must not use up the question cap
+            if status != "confirm_pending":
+                self._asked_slots.append(sid)
             self.history.append({
                 "seq": t.get("seq"), "slot": sid,
                 "question": t.get("question", ""),

@@ -11,7 +11,7 @@ from pilot import services, web
 from pilot.config import PilotConfig
 from pilot.filestore import build_filestore
 from pilot.repo import Repo
-from pilot import db
+from ui import components as c
 
 DECISIONS = ["approve", "decline", "more_info", "escalate"]
 REASON_CODES = ["", "sufficient_evidence", "insufficient_evidence",
@@ -32,66 +32,6 @@ def _queue(repo, principal):
                        key="lender_queue_select")
     web.set_session_case(cid)
     return cid
-
-
-def _component_table(memo):
-    rows = memo.get("component_table", [])
-    if not rows:
-        return
-    st.markdown("**Component table** (available / estimated / missing)")
-    st.dataframe(
-        [{"component": c["label"], "status": c["status"],
-          "value_inr": c["value_inr"], "facts": ",".join(c["fact_ids"][:3])}
-         for c in rows],
-        use_container_width=True, hide_index=True)
-
-
-def _scenarios(memo):
-    flows = memo.get("scenarios", {})
-    if flows.get("status") != "ok":
-        st.warning(f"Cash-flow scenarios: {flows.get('status')} — "
-                   f"missing {flows.get('missing')}")
-        return
-    st.markdown("**Scenarios** (illustrative placeholders, not lender policy)")
-    for name, sc in flows.get("scenarios", {}).items():
-        st.caption(f"{name}: revenue ₹{sc['revenue_inr']:,} · "
-                   f"FCF ₹{sc['free_cash_flow_inr']:,} — {sc['cash_basis']}")
-    cap = memo.get("repayment_capacity", {})
-    rng = cap.get("indicative_principal_inr")
-    if cap.get("status") == "indicative_range" and rng:
-        st.success(f"Indicative principal range: ₹{rng['low']:,} – "
-                   f"₹{rng['high']:,} (EMI-based, illustrative assumptions)")
-    else:
-        st.info(f"Capacity: {cap.get('status')} — {cap.get('note', '')}")
-
-
-def _reconciliation(memo):
-    recon = memo.get("reconciliation", {})
-    for key, title in (("data_inconsistencies", "Data inconsistencies"),
-                       ("missing_information", "Missing information"),
-                       ("potential_risks", "Potential risks"),
-                       ("extraction_issues", "Extraction issues")):
-        items = recon.get(key, [])
-        if not items:
-            continue
-        st.markdown(f"**{title}** ({len(items)})")
-        for it in items[:10]:
-            st.caption(f"• {it.get('type') or it.get('field')}: "
-                       f"{it.get('explanation') or it.get('reason')}")
-
-
-def _evidence(repo, principal, case_id):
-    facts = repo.facts(principal, case_id)
-    if not facts:
-        st.caption("No facts recorded yet.")
-        return
-    st.markdown(f"**Evidence** ({len(facts)} facts)")
-    rows = [{"field": f.get("field"), "value": f.get("value"),
-             "source": f.get("source_type"),
-             "status": f.get("verification_status"),
-             "id": (f.get("id") or "")[:10]}
-            for f in facts[-60:]]
-    st.dataframe(rows, use_container_width=True, hide_index=True)
 
 
 def _documents(repo, principal, case_id, cfg):
@@ -161,17 +101,27 @@ def _case_review(repo, principal, case_id, cfg):
 
     memo = eb.build_case_memo(repo, principal, case_id, version="review",
                               show_financing_range=True)
-    _component_table(memo)
-    st.divider()
-    _scenarios(memo)
-    st.divider()
-    _reconciliation(memo)
-    st.divider()
-    _evidence(repo, principal, case_id)
-    st.divider()
-    _documents(repo, principal, case_id, cfg)
-    st.divider()
-    _notes_decisions(repo, principal, case_id)
+    facts = repo.facts(principal, case_id)
+    asked = next((f.get("value") for f in reversed(facts)
+                  if f.get("field") == "requested_amount_inr"), None)
+    left, right = st.columns([6, 5], gap="medium")
+    with left, st.container(key="proof"):
+        c.proof_bar(memo, prof.get("business_name") or "The merchant")
+    with right, st.container(key="sheet"):
+        c.range_block(memo, asked)
+        c.capacity_khata(memo)
+    review, cash, evidence, decide = st.tabs(["Review", "Cash flow", "Evidence", "Decide"])
+    with review:
+        c.issues(memo)
+        st.subheader("Six separate checks, no combined score")
+        c.dimensions(memo)
+    with cash:
+        c.scenario_chart(memo)
+    with evidence:
+        c.evidence_table(facts)
+        _documents(repo, principal, case_id, cfg)
+    with decide:
+        _notes_decisions(repo, principal, case_id)
 
     # org_admin / platform_admin may assign the case within its org
     if principal.role_family in {"org_admin", "platform_admin"} \
@@ -206,11 +156,10 @@ def render(principal, cfg: PilotConfig) -> None:
     st.caption(f"Signed in as {principal.email} "
                f"({principal.role_family}) · pilot mode — the lender makes "
                "the final decision")
-    with db.session() as s:
+    with web.unit_of_work() as s:
         repo = Repo(s)
         cid = web.session_case_id()
         if cid is None:
             cid = _queue(repo, principal)
         if cid:
             _case_review(repo, principal, cid, cfg)
-        s.commit()

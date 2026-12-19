@@ -1,8 +1,8 @@
 """Bolo Credit: Streamlit app. Thin router.
 
-APP_MODE=demo / DEMO_MODE=1 -> the original synthetic demo (no auth, SQLite
-CaseStore, MockProvider). Otherwise -> authenticated pilot mode (OIDC or
-local dev_fake identities, SQLAlchemy + Alembic schema).
+Default, APP_MODE=demo or DEMO_MODE=1 -> the synthetic demo (no auth, SQLite
+CaseStore). APP_MODE=pilot, or a DATABASE_URL -> authenticated pilot mode
+(OIDC or local dev_fake identities, SQLAlchemy + Alembic schema).
 """
 from __future__ import annotations
 
@@ -12,6 +12,7 @@ import streamlit as st
 
 from ai import llm
 from pilot import config as pilot_config
+from ui.theme import cover
 
 st.set_page_config(page_title="Bolo Credit", layout="wide")
 
@@ -19,30 +20,23 @@ mode = pilot_config.app_mode()
 
 if mode == "demo":
     from data.synthetic_merchants import load_merchants
-    from ui import lender, merchant
+    from ui import demo_case, lender, merchant
 
-    st.title("Bolo Credit — Demo")
-    offline = llm.demo_mode() or llm.provider_name() == "mock" or not llm.api_key()
-    if offline:
-        st.warning("OFFLINE DEMO MODE — MockProvider with recorded responses. "
-                   "No network calls are made. Set LLM_API_KEY and unset "
-                   "DEMO_MODE for live mode.")
-    else:
-        st.info(f"LIVE MODE — provider `{llm.provider_name()}`. Keys are read "
-                "from .env and never displayed.")
-    st.caption("Merchant financial-evidence prototype. SYNTHETIC DATA ONLY. "
-               "The lender makes the final decision.")
+    offline = demo_case.offline()
+    cover("Offline demo, synthetic data" if offline else
+          f"Live AI ({llm.provider_name().capitalize()}), synthetic data")
 
-    merchants = load_merchants()
-    by_id = {m["id"]: m for m in merchants}
-    role = st.sidebar.radio("View as (demo convenience, not access control)",
-                            ["Merchant", "Lender"])
+    by_id = {m["id"]: m for m in sorted(load_merchants(), key=lambda m: not m.get("demo"))}
+    a, b = st.columns([2, 3], vertical_alignment="bottom")
+    role = a.segmented_control(
+        "View as", ["Merchant", "Lender"], default="Merchant", required=True, key="role",
+        help="Switches screens for the demo. It is not access control.")
     if role == "Merchant":
-        merchant_id = st.sidebar.selectbox(
+        merchant_id = b.selectbox(
             "Merchant", list(by_id),
-            format_func=lambda k: f"{by_id[k]['name']} · {by_id[k]['shop_type']}, "
-                                 f"{by_id[k]['city']}" +
-                                 ("  [DEMO]" if by_id[k].get("demo") else ""))
+            format_func=lambda k: f"{by_id[k]['name']}, {by_id[k]['shop_type'].lower()}, "
+                                  f"{by_id[k]['city']}"
+                                  + (" (guided demo)" if by_id[k].get("demo") else ""))
         merchant.render(by_id[merchant_id])
     else:
         lender.render()
@@ -74,7 +68,7 @@ else:
                  "`alembic upgrade head` with DATABASE_URL set, then reload.")
         st.stop()
 
-    st.title("Bolo Credit — Pilot")
+    cover("Pilot, test identities only")
     st.caption("Authenticated pilot for synthetic and test identities only. "
                "NOT production-ready; see docs/COMPLIANCE_NOTES.md.")
 
