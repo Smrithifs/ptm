@@ -125,6 +125,11 @@ def _question(store, case_id, eng, merchant, lang, live_ai: bool) -> None:
         if typed.strip():
             _respond(store, case_id, eng, merchant, typed)
         st.warning("Type an answer, or choose “I don't know”.")
+    # demo convenience: one click fills the scripted answer for this question
+    if merchant.get("demo") and not live_ai:
+        if st.button("Use demo answer", key=f"demo_{uid}", width="stretch"):
+            _respond(store, case_id, eng, merchant, dc.demo_answer_for(q),
+                     via="demo answer")
 
 
 def _answers(eng: InterviewEngine) -> None:
@@ -146,7 +151,9 @@ def _answers(eng: InterviewEngine) -> None:
 def _read(store, case_id, merchant, data, mime, sample: bool, live_ai: bool) -> None:
     recorded = sample and not live_ai
     if recorded:
-        st.session_state["doc_note"] = "Showing the recorded reading of this sample."
+        st.session_state["doc_note"] = ("Demo mode: recorded extraction of a "
+                                        "synthetic document — no live AI "
+                                        "provider was used.")
     with st.spinner("Reading the document…"):
         try:
             out = dc.read(store, case_id, merchant, data, mime, recorded=recorded)
@@ -155,7 +162,10 @@ def _read(store, case_id, merchant, data, mime, sample: bool, live_ai: bool) -> 
                 st.error(f"Could not read this photo: {exc}")
                 return
             out = dc.read(store, case_id, merchant, data, mime, recorded=True)
-            st.session_state["doc_note"] = "Live reading was unavailable. This is the recorded sample reading."
+            st.session_state["doc_note"] = ("Demo mode: recorded extraction of "
+                                            "a synthetic document — the live "
+                                            "reading failed, so no live "
+                                            "provider result is shown.")
     st.session_state[f"doc_{case_id}"] = (out, data)
     st.rerun()
 
@@ -244,6 +254,11 @@ def render(merchant: dict) -> None:
             if merchant.get("demo") and not eng.done_reason and st.button(
                     "Fill sample answers", icon=":material/fast_forward:", key=f"fill_{case_id}"):
                 dc.fill_sample_answers(store, case_id, eng, merchant)
+                st.rerun()
+            if merchant.get("demo") and st.button("Reset demo case",
+                                                  icon=":material/delete_sweep:",
+                                                  key=f"reset_{case_id}"):
+                dc.reset_case(store, merchant, case_id)
                 st.rerun()
             if st.button("Start a new case", icon=":material/restart_alt:", key=f"new_{case_id}"):
                 store.set_case_status(case_id, "closed")

@@ -31,6 +31,21 @@ def offline() -> bool:
     return llm.demo_mode() or llm.provider_name() == "mock" or not llm.api_key()
 
 
+def demo_answer_for(q) -> str:
+    """The scripted answer for a demo question (clarifies -> 'don't know')."""
+    return "don't know" if getattr(q, "clarify", False) \
+        else SAMPLE_ANSWERS.get(q.slot_id, "don't know")
+
+
+def reset_case(store: CaseStore, merchant: dict, case_id: str) -> None:
+    """Reset the demo case: close it and drop all session state so the next
+    render starts a fresh case. Demo mode only — never wired for real data."""
+    store.set_case_status(case_id, "closed")
+    for k in (f"case_{merchant['id']}", f"engine_{case_id}",
+              f"doc_{case_id}", "doc_note"):
+        st.session_state.pop(k, None)
+
+
 def ai_context(case_id: str) -> llm.ProcessingContext:
     """Consent given on screen for this case, passed to the provider gate."""
     return llm.ProcessingContext(
