@@ -27,17 +27,30 @@ One provider only.
 3. Note the **Domain** (e.g. `your-tenant.us.auth0.com`) and create an
    **API** (or use the default) — the audience must match what Streamlit
    requests.
-4. In Streamlit ≥1.36-style OIDC config, `secrets.toml` needs the
-   provider block Streamlit expects for `st.login("oidc")`. **[UNVERIFIED
-   exact key names for 1.65 — check
-   https://docs.streamlit.io/develop/concepts/configuration/advanced-features/authentication
-   before deploying; the app calls `st.login("oidc")` with no extra args.]**
+4. `.streamlit/secrets.toml` (gitignored) — verified against current
+   Streamlit docs (accessed 2026-12): `st.login("oidc")` with no extra
+   args requires an `[auth]` table with these keys:
+
+   ```toml
+   [auth]
+   redirect_uri = "https://<your-host>/oauth2callback"
+   cookie_secret = "<long random string>"
+   client_id = "<from IdP>"
+   client_secret = "<from IdP>"
+   server_metadata_url = "https://<your-tenant>.auth0.com/.well-known/openid-configuration"
+   ```
+
+   `scope` defaults to `"openid profile email"` and `prompt` to
+   `"select_account"`; override via `st.login("oidc", {...})` only if the
+   provider requires it. Source:
+   https://docs.streamlit.io/develop/api-reference/user/st.login
 
 ### Google
 
 Alternative: Google OAuth 2.0 client (Web application) with authorized
-redirect URI `https://<host>/oauth2callback`. Same caveat on exact
-`secrets.toml` shape.
+redirect URI `https://<host>/oauth2callback`. Same `[auth]` table;
+`server_metadata_url` is
+`https://accounts.google.com/.well-known/openid-configuration`.
 
 ### What the app requires from claims
 

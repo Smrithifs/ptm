@@ -1,6 +1,8 @@
 # Pinned dependencies (tested on Python 3.10/3.11).
 # Versions were installed together and verified with `pytest` before pinning.
-streamlit==1.65.0
+# [auth] extra pulls in Authlib, required by st.login("oidc") in pilot mode.
+# Demo mode never imports it.
+streamlit[auth]==1.65.0
 requests==2.34.2
 python-dotenv==1.2.4
 pandas==2.3.3
