@@ -1,6 +1,6 @@
 """S2: merchant onboarding, consent, owned cases, orgs/invitations/sharing."""
 import pytest
-from sqlalchemy import update
+from sqlalchemy import select, update
 
 from pilot import models as m
 from pilot.policy import Forbidden, NotFound
@@ -278,6 +278,42 @@ def test_invited_lender_onboarding_end_to_end(pilot_env):
         p5 = repo.get_principal(p.user_id)
         assert repo.get_case(p5, case["case_id"])["case_id"] \
             == case["case_id"]
+
+
+def test_case_scoped_consent_requires_case_ownership(pilot_env):
+    """P2.9: grant/withdraw consent carrying a case_id verifies the caller
+    owns that case — foreign case ids get the same NotFound."""
+    ma = _merchant(pilot_env, "merchant_a")
+    mb = _merchant(pilot_env, "merchant_b")
+    admin, oa, lender, org_id = _lender_with_org(pilot_env)
+    with pilot_env.session() as s:
+        repo = Repo(s)
+        case_a = repo.create_case(ma)
+        cid = case_a["case_id"]
+        services.submit_case(repo, ma, cid, org_id)
+        # merchant B cannot attach A's case_id to any consent
+        for ctype in ("case_sharing", "contact_sharing", "ai_processing"):
+            with pytest.raises(NotFound):
+                repo.grant_consent(mb, ctype, "v1", case_id=cid)
+        # a lender who can SEE the shared case still cannot consent on it
+        with pytest.raises(NotFound):
+            repo.grant_consent(lender, "contact_sharing", "v1", case_id=cid)
+        # owner can — case_sharing consent for own case works
+        c = repo.grant_consent(ma, "contact_sharing", "v1", case_id=cid)
+        # withdrawing it still requires owning the case (mb gets NotFound
+        # on the consent lookup anyway; lender sees the case but does not
+        # own the consent row)
+        repo.withdraw_consent(ma, c["consent_id"])
+        # a consent row pointing at a case the user no longer owns is
+        # unreachable: simulate by checking mb cannot withdraw ma's
+        # remaining case_sharing consent id
+        row = repo.s.execute(
+            select(m.consents.c.consent_id).where(
+                m.consents.c.user_id == ma.user_id,
+                m.consents.c.case_id == cid)).first()
+        if row:
+            with pytest.raises(NotFound):
+                repo.withdraw_consent(mb, row[0])
 
 
 def test_merchant_cannot_read_lender_notes(pilot_env):

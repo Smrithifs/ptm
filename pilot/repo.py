@@ -452,6 +452,10 @@ class Repo:
                                 "case_sharing", "contact_sharing"}:
             from pilot.policy import Forbidden
             raise Forbidden("Unknown consent type.")
+        if case_id is not None:
+            # case-scoped consent may only be granted by the case owner —
+            # a foreign/invisible case_id gets the same NotFound.
+            self._merchant_own_case(principal, case_id)
         vals = dict(consent_id=str(__import__("uuid").uuid4()),
                     user_id=principal.user_id, case_id=case_id,
                     consent_type=consent_type, policy_version=policy_version,
@@ -470,6 +474,10 @@ class Repo:
             m.consents.c.user_id == principal.user_id)).mappings().first()
         if not row:
             raise NotFound("Consent")
+        if row["case_id"] is not None:
+            # withdrawing case-scoped consent still requires owning the
+            # case — a stale/foreign case_id gets the same NotFound.
+            self._merchant_own_case(principal, row["case_id"])
         self.s.execute(update(m.consents)
                        .where(m.consents.c.consent_id == consent_id)
                        .values(withdrawn_at=_now()))
