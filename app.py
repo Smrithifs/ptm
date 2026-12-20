@@ -1,4 +1,4 @@
-"""Bolo Credit: Streamlit app. Thin router.
+"""Udaan: Streamlit app. Thin router.
 
 Default, APP_MODE=demo or DEMO_MODE=1 -> the synthetic demo (no auth, SQLite
 CaseStore). APP_MODE=pilot, or a DATABASE_URL -> authenticated pilot mode
@@ -10,36 +10,36 @@ import os
 
 import streamlit as st
 
-from ai import llm
 from pilot import config as pilot_config
 from ui.theme import cover
+from ui import splash
 
-st.set_page_config(page_title="Bolo Credit", layout="wide")
+st.set_page_config(page_title="Udaan", layout="wide")
+
+splash.gate()
 
 mode = pilot_config.app_mode()
 
 if mode == "demo":
-    from data.synthetic_merchants import load_merchants
-    from ui import demo_case, lender, merchant
+    from ai.store import CaseStore
+    from ui import admin, auth, demo_case, merchant, offers
 
-    offline = demo_case.offline()
-    cover("Offline demo, synthetic data" if offline else
-          f"Live AI ({llm.provider_name().capitalize()}), synthetic data")
-
-    by_id = {m["id"]: m for m in sorted(load_merchants(), key=lambda m: not m.get("demo"))}
-    a, b = st.columns([2, 3], vertical_alignment="bottom")
-    role = a.segmented_control(
-        "View as", ["Merchant", "Lender"], default="Merchant", required=True, key="role",
-        help="Switches screens for the demo. It is not access control.")
-    if role == "Merchant":
-        merchant_id = b.selectbox(
-            "Merchant", list(by_id),
-            format_func=lambda k: f"{by_id[k]['name']}, {by_id[k]['shop_type'].lower()}, "
-                                  f"{by_id[k]['city']}"
-                                  + (" (guided demo)" if by_id[k].get("demo") else ""))
-        merchant.render(by_id[merchant_id])
-    else:
-        lender.render()
+    cover("")
+    if not (st.session_state.get("identity") or st.session_state.get("is_admin")):
+        auth.sign_in()
+    with st.container(horizontal=True, horizontal_alignment="right"):
+        st.button("Sign out", icon=":material/logout:", on_click=auth.sign_out)
+    if st.session_state.get("is_admin"):
+        admin.render()
+    elif st.session_state.get("identity"):
+        details = auth.profile()
+        shop = auth.as_merchant(details) | {"demo": bool(details["sample_upi"])}
+        kind, _, number = details["identity"].partition(":")
+        if kind == "phone":
+            with CaseStore(demo_case.DB_PATH) as store:
+                store.set_phone(shop["id"], number)
+        offers.merchant_panel(shop)
+        merchant.render(shop)
 else:
     # ---------------- pilot mode: fail closed on bad config -------------
     cfg = None

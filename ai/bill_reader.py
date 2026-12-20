@@ -73,8 +73,18 @@ class KhataEntryOut(BaseModel):
     counterparty: Optional[str] = None
 
 
+class StockLine(BaseModel):
+    item: Optional[str] = None
+    unit: Optional[str] = None
+    opening: Optional[float] = None
+    received: Optional[float] = None
+    sold: Optional[float] = None
+    left: Optional[float] = None
+
+
 class KhataLedgerOut(BaseModel):
     entries: list[KhataEntryOut] = Field(default_factory=list)
+    stock: list[StockLine] = Field(default_factory=list)
     outstanding_inr: Optional[float] = None
     covered_start: Optional[str] = None
     covered_end: Optional[str] = None
@@ -167,6 +177,8 @@ _KHATA_PROMPT = """Read this khata (ledger) page image. Return ONLY a JSON objec
  "entries": [{"date": "YYYY-MM-DD"|null, "description": string|null,
               "debit_inr": number|null, "credit_inr": number|null,
               "running_balance_inr": number|null, "counterparty": string|null}],
+ "stock": [{"item": string|null, "unit": string|null, "opening": number|null,
+            "received": number|null, "sold": number|null, "left": number|null}],
  "outstanding_inr": number|null,
  "covered_start": "YYYY-MM-DD"|null, "covered_end": "YYYY-MM-DD"|null,
  "confidence": "low"|"medium"|"high", "notes": string|null
@@ -305,6 +317,12 @@ def _khata_result(raw: dict, issues: list[str]) -> dict:
         })
     if entries and not balance_ok:
         issues.append("khata running balances do not reconcile with debits/credits")
+    stock = [{k: s.get(k) for k in ("item", "unit", "opening", "received", "sold", "left")}
+             for s in (raw.get("stock") or [])[:MAX_KHATA_ENTRIES]]
+    for s in stock:
+        o, got, sold, left = (s[k] for k in ("opening", "received", "sold", "left"))
+        if None not in (o, got, sold, left) and abs(o + got - sold - left) > 0.01:
+            issues.append(f"stock for {s['item']}: start + received - sold does not equal left")
     period = Period.unknown_period()
     if dates:
         period = Period(start=min(dates), end=max(dates))
@@ -314,6 +332,7 @@ def _khata_result(raw: dict, issues: list[str]) -> dict:
     return {
         "document_type": "khata",
         "entries": entries,
+        "stock": stock,
         "outstanding_inr": _money_checked(raw.get("outstanding_inr"), issues,
                                           "outstanding_inr"),
         "covered_start": cs.isoformat() if cs else None,
@@ -323,6 +342,31 @@ def _khata_result(raw: dict, issues: list[str]) -> dict:
         "notes": raw.get("notes") or "",
         "issues": issues,
     }
+
+
+def khata_analysis(result: dict) -> list[str]:
+    """Plain statements of what was read from a khata page. No forecasting."""
+    entries = result.get("entries") or []
+    money_in = [e["debit_inr"] for e in entries if e.get("debit_inr")]
+    money_out = sum(e.get("credit_inr") or 0 for e in entries)
+    lines = []
+    if money_in:
+        lines.append(f"Money in: ₹{sum(money_in):,} from {len(money_in)} entries, "
+                     f"about ₹{round(sum(money_in) / len(money_in)):,} each.")
+    if money_out:
+        lines.append(f"Money out: ₹{money_out:,}.")
+    if result.get("outstanding_inr") is not None:
+        lines.append(f"Closing balance written on the page: ₹{result['outstanding_inr']:,}.")
+    shares = [(s["sold"] / (s["opening"] + s["received"]), s) for s in result.get("stock") or []
+              if None not in (s.get("opening"), s.get("received"), s.get("sold"))
+              and s["opening"] + s["received"] > 0]
+    if shares:
+        share, top = max(shares, key=lambda x: x[0])
+        lines.append(f"Fastest moving: {top['item']}, {share:.0%} of the stock held was sold.")
+        lines.append("Stock left: " + ", ".join(
+            f"{s['item']} {s['left']:g} {s.get('unit') or ''}".strip()
+            for _, s in shares if s.get("left") is not None) + ".")
+    return lines
 
 
 def _result_to_facts(result: dict, merchant_id: str, doc_ref: str) -> list[Fact]:

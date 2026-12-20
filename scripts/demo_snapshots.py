@@ -40,7 +40,7 @@ OUT = ROOT / "demo_data" / "memo_snapshots.json"
 DEMO_ANSWERS = {
     "monthly_sales": "200000",
     "cash_sales": "90000",
-    "other_digital": "don't know",
+    
     "inventory_purchases": "70000",
     "supplier_credit_days": "30",
     "supplier_dues": "40000",

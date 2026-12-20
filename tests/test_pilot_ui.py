@@ -24,6 +24,7 @@ def test_merchant_submits_and_lender_decides(tmp_path, monkeypatch, pilot_env):
                  "DATABASE_URL": url, "PILOT_FILE_DIR": str(tmp_path / "f")}.items():
         monkeypatch.setenv(k, v)
     at = AppTest.from_file(APP, default_timeout=60).run()
+    _click(at, "Start")
     at.text_input[0].set_value("Test Kirana")
     for step in ("Save profile", "Agree to pilot terms", "Consent to AI processing", "New case"):
         _click(at, step)

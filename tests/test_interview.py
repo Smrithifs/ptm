@@ -27,7 +27,7 @@ def _answer_all_but(engine, skip=()):
     """Answer every question with a plausible value until done."""
     answers = {
         "monthly_sales": "200000", "cash_sales": "90000",
-        "other_digital": "don't know", "inventory_purchases": "80000",
+        "inventory_purchases": "80000",
         "supplier_credit_days": "30", "supplier_dues": "40000",
         "rent": "10000", "wages": "20000", "utilities": "3000",
         "receivables": "don't know", "existing_debt": "don't know",
@@ -141,7 +141,7 @@ def test_dont_know_recorded_and_not_reasked():
     clarifies = [h["slot"] for h in eng.history if h.get("reason") == "clarify"]
     assert len(clarifies) == len(set(clarifies))   # at most one per slot
     declined = [h["slot"] for h in eng.history if h["status"] == "declined"]
-    assert "other_digital" in declined
+    assert "other_digital" not in declined          # no longer asked
     # declined slots are never re-asked even though unanswered
     eng2 = InterviewEngine(_ledger(), "en")
     eng2.next_question()

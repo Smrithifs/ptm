@@ -42,3 +42,25 @@ def test_pilot_confirm_step_survives_engine_rebuild(pilot_env):
         assert eb.answer(repo, p, cid, "yes")["status"] == "answered"
         ledger, _ = eb.load_ledger(repo, p, cid)
         assert ledger.latest("monthly_sales_inr").value == 200_000
+
+
+@pytest.mark.parametrize("text,value", [
+    ("2 லட்சம் ரூபாய்", 200000), ("இரண்டு லட்சம்", 200000), ("தொண்ணூறு ஆயிரம்", 90000)])
+def test_tamil_amounts_keep_their_scale(text, value):
+    assert parse_slot_value(SLOT_BY_ID["cash_sales"], text, "ta")["value"] == value
+
+
+def test_speech_needs_consent(monkeypatch):
+    from ai import llm, tts
+    monkeypatch.setenv("LLM_PROVIDER", "gemini")
+    monkeypatch.setenv("LLM_API_KEY", "not-a-real-key")
+    monkeypatch.delenv("DEMO_MODE", raising=False)
+    with pytest.raises(llm.ConsentRequired):
+        tts.speak("hello", None)
+
+
+def test_sarvam_needs_consent(monkeypatch):
+    from ai import llm, sarvam
+    monkeypatch.setenv("SARVAM_API_KEY", "not-a-real-key")
+    with pytest.raises(llm.ConsentRequired):
+        sarvam.transcribe(b"", "kn", None)
