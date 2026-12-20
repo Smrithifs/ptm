@@ -341,6 +341,42 @@ class Repo:
         # Raw token is returned ONCE to the caller; only the hash is stored.
         return {**vals, "raw_token": token}
 
+    def _merchant_account_has_content(self, user_id: str) -> bool:
+        """True if the account owns cases or has a merchant profile — such
+        an account may NOT be converted to a lender family by invitation."""
+        if self.s.execute(select(m.merchant_profiles.c.merchant_id)
+                          .where(m.merchant_profiles.c.user_id == user_id)
+                          .limit(1)).first() is not None:
+            return True
+        return self.s.execute(select(m.cases.c.case_id)
+                              .where(m.cases.c.owner_user_id == user_id)
+                              .limit(1)).first() is not None
+
+    def pending_invitations(self, principal: Principal) -> list[dict]:
+        """Pending, unexpired invitations addressed to THIS account's email.
+        Returns display fields only — never the token or its hash."""
+        self._check_active(principal)
+        rows = self.s.execute(
+            select(m.invitations, m.organisations.c.name.label("org_name"))
+            .select_from(m.invitations.join(
+                m.organisations,
+                m.invitations.c.organisation_id
+                == m.organisations.c.organisation_id))
+            .where(m.invitations.c.email == principal.email,
+                   m.invitations.c.status == "pending")).mappings().all()
+        now = _now()
+        out = []
+        for r in rows:
+            exp = r["expires_at"]
+            exp = exp if exp.tzinfo else exp.replace(tzinfo=timezone.utc)
+            if exp < now:
+                continue
+            out.append({"invitation_id": r["invitation_id"],
+                        "org_name": r["org_name"],
+                        "proposed_role": r["proposed_role"],
+                        "expires_at": exp.isoformat()})
+        return out
+
     def _invitation_by_token(self, token: str) -> dict | None:
         token_hash = hashlib.sha256(token.encode()).hexdigest()
         row = self.s.execute(select(m.invitations).where(
@@ -364,8 +400,27 @@ class Repo:
             raise NotFound("Invitation")
         if inv["email"] != principal.email:
             raise NotFound("Invitation")  # same NotFound: no probing
-        # ensure user has the proposed role family
-        if principal.role_family not in {"lender", "org_admin"}:
+        # Role-family rules:
+        # - lender/org_admin accounts accept into their existing family.
+        # - a MERCHANT account may be converted to the invited family ONLY
+        #   if it is brand-new and empty (no cases, no merchant profile).
+        # - anything else (platform_admin, non-empty merchant) is refused.
+        if principal.role_family == "merchant":
+            if self._merchant_account_has_content(principal.user_id):
+                from pilot.policy import Forbidden
+                raise Forbidden(
+                    "This account already has cases or a profile; "
+                    "it cannot accept an invitation.")
+            self.s.execute(update(m.users)
+                           .where(m.users.c.user_id == principal.user_id)
+                           .values(role_family=inv["proposed_role"],
+                                   updated_at=_now()))
+            _audit(self.s, principal, "role_family_converted",
+                   target_type="user", target_id=principal.user_id,
+                   detail={"to": inv["proposed_role"],
+                           "via": "invitation"})
+            principal = self.get_principal(principal.user_id)
+        elif principal.role_family not in {"lender", "org_admin"}:
             from pilot.policy import Forbidden
             raise Forbidden("This account type cannot accept this invitation.")
         # The invitation itself is the authorisation — the invitee is not

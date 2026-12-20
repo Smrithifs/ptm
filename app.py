@@ -86,6 +86,10 @@ else:
     if principal is None:
         st.stop()
 
+    # pending invitations addressed to this account's email
+    from ui import pilot_invite
+    pilot_invite.render(principal, cfg)
+
     if principal.role_family == "merchant":
         from ui import pilot_merchant
         pilot_merchant.render(principal, cfg)

@@ -221,6 +221,65 @@ def test_invitation_flow(pilot_env):
             repo.accept_invitation(lp, inv2["raw_token"])
 
 
+def test_invited_lender_onboarding_end_to_end(pilot_env):
+    """P2.7: admin invites -> brand-new identity logs in as merchant ->
+    accepts -> converted merchant->lender atomically -> sees only what is
+    assigned. A merchant WITH a profile/cases is refused."""
+    from pilot.identity import Identity
+    merch = _merchant(pilot_env)
+    _, admin = seed_user(pilot_env, "orgadmin_x", "platform_admin")
+    org, oa = org_with_admin(pilot_env, admin, "OrgX")
+    org_id = org["organisation_id"]
+
+    ident = Identity(issuer="dev-fake", subject="new-lender-1",
+                     email="new.lender@example.test",
+                     email_verified=True, name="New Lender")
+    with pilot_env.session() as s:
+        repo = Repo(s)
+        inv = repo.create_invitation(admin, org_id,
+                                     "new.lender@example.test", "lender")
+        # "login": ensure_user creates a merchant-family, empty account
+        p = services.ensure_user(repo, ident)
+        assert p.role_family == "merchant"
+        assert repo.pending_invitations(p)  # UI shows the invite
+        with pytest.raises(NotFound):
+            repo.accept_invitation(p, "bogus-token")
+        repo.accept_invitation(p, inv["raw_token"])
+        p2 = repo.get_principal(p.user_id)
+        assert p2.role_family == "lender"
+        assert p2.memberships[org_id]["role"] == "lender"
+
+    # a merchant who already onboarded may NOT be converted
+    ident2 = Identity(issuer="dev-fake", subject="busy-merchant",
+                      email="busy.merchant@example.test",
+                      email_verified=True, name="Busy Merchant")
+    with pilot_env.session() as s:
+        repo = Repo(s)
+        inv2 = repo.create_invitation(oa, org_id,
+                                      "busy.merchant@example.test", "lender")
+        p3 = services.ensure_user(repo, ident2)
+        services.save_profile(repo, p3, {"business_name": "Busy Shop"})
+        with pytest.raises(Forbidden):
+            repo.accept_invitation(p3, inv2["raw_token"])
+        assert repo.get_principal(p3.user_id).role_family == "merchant"
+
+    # the invited lender sees only assigned cases
+    with pilot_env.session() as s:
+        repo = Repo(s)
+        case = repo.create_case(merch)
+        services.submit_case(repo, merch, case["case_id"], org_id)
+        p4 = repo.get_principal(p.user_id)  # unassigned, not org_wide
+        assert case["case_id"] not in {
+            c["case_id"] for c in repo.list_cases(p4)}
+        with pytest.raises(NotFound):
+            repo.get_case(p4, case["case_id"])
+        repo.update_case(oa, case["case_id"],
+                         assigned_lender_user_id=p4.user_id)
+        p5 = repo.get_principal(p.user_id)
+        assert repo.get_case(p5, case["case_id"])["case_id"] \
+            == case["case_id"]
+
+
 def test_merchant_cannot_read_lender_notes(pilot_env):
     m = _merchant(pilot_env)
     admin, oa, lender, org_id = _lender_with_org(pilot_env)
