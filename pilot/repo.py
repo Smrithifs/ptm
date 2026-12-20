@@ -614,6 +614,26 @@ class Repo:
                 principal.role_family not in {"org_admin", "platform_admin"}:
             from pilot.policy import Forbidden
             raise Forbidden("Only org_admin/platform_admin assign lenders.")
+        new_assignee = fields.get("assigned_lender_user_id")
+        if new_assignee is not None:
+            # the assignee must be an ACTIVE lender-family member of the
+            # org this case is shared with — validate BEFORE writing so a
+            # rejected reassignment leaves the previous assignee intact.
+            org_id = c.get("shared_with_org_id")
+            target = _get_user(self.s, new_assignee)
+            mem = self.s.execute(
+                select(m.memberships).where(
+                    m.memberships.c.organisation_id == org_id,
+                    m.memberships.c.user_id == new_assignee,
+                    m.memberships.c.status == "active")).mappings().first() \
+                if org_id else None
+            if not org_id or not target or not mem or \
+                    target["role_family"] not in {"lender", "org_admin"} or \
+                    target["account_status"] != "active":
+                from pilot.policy import Forbidden
+                raise Forbidden(
+                    "Assignee must be an active lender member of the "
+                    "organisation this case is shared with.")
         fields["updated_at"] = _now()
         self.s.execute(update(m.cases).where(m.cases.c.case_id == case_id)
                        .values(**fields))

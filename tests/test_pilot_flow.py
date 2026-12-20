@@ -387,3 +387,30 @@ def test_email_normalised_at_upsert_and_invite(pilot_env):
         assert p.email == "new.lender@example.test"
         repo.accept_invitation(p, inv["raw_token"])
         assert org_id in repo.get_principal(p.user_id).memberships
+
+
+def test_assign_rejects_non_member_lender(pilot_env):
+    """Item 3: assigned_lender_user_id must be an ACTIVE lender member of
+    the case's shared_with org; failure leaves the previous assignee."""
+    merch = _merchant(pilot_env)
+    admin, oa, lender, org_id = _lender_with_org(pilot_env)
+    _, outsider = seed_user(pilot_env, "merchant_b")  # not in org at all
+    _, foreign = seed_user(pilot_env, "lender_y")     # lender, org Y only
+    with pilot_env.session() as s:
+        repo = Repo(s)
+        case = repo.create_case(merch)
+        services.submit_case(repo, merch, case["case_id"], org_id)
+        # first assign the real lender
+        repo.update_case(oa, case["case_id"],
+                         assigned_lender_user_id=lender.user_id)
+        # non-member user -> Forbidden, assignee unchanged
+        for bad in (outsider.user_id, foreign.user_id, "no-such-user"):
+            with pytest.raises(Forbidden):
+                repo.update_case(oa, case["case_id"],
+                                 assigned_lender_user_id=bad)
+            assert repo.get_case(oa, case["case_id"])[
+                "assigned_lender_user_id"] == lender.user_id
+        # assigning None (unassign) stays allowed
+        repo.update_case(oa, case["case_id"], assigned_lender_user_id=None)
+        assert repo.get_case(oa, case["case_id"])[
+            "assigned_lender_user_id"] is None
