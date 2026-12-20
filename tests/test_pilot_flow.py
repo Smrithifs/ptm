@@ -414,3 +414,33 @@ def test_assign_rejects_non_member_lender(pilot_env):
         repo.update_case(oa, case["case_id"], assigned_lender_user_id=None)
         assert repo.get_case(oa, case["case_id"])[
             "assigned_lender_user_id"] is None
+
+
+def test_org_admin_metadata_only_by_default(pilot_env, monkeypatch):
+    """Item 4: org_admin sees case METADATA only — no facts, documents or
+    memos — unless ORG_ADMIN_CAN_VIEW_CONTENT is enabled."""
+    merch = _merchant(pilot_env)
+    admin, oa, lender, org_id = _lender_with_org(pilot_env)
+    monkeypatch.delenv("ORG_ADMIN_CAN_VIEW_CONTENT", raising=False)
+    with pilot_env.session() as s:
+        repo = Repo(s)
+        case = repo.create_case(merch)
+        cid = case["case_id"]
+        services.submit_case(repo, merch, cid, org_id)
+        repo.save_facts(merch, cid, [])
+        # metadata still visible
+        c = repo.get_case(oa, cid)
+        assert c["status"] and c["case_id"] == cid
+        # content is NotFound — same as a foreign id
+        for call in (repo.facts, repo.turns, repo.memos,
+                     repo.list_documents, repo.document_extractions):
+            with pytest.raises(NotFound):
+                call(oa, cid)
+        with pytest.raises(NotFound):
+            repo.get_document(oa, "any-doc-id")
+    # flag on -> content readable
+    monkeypatch.setenv("ORG_ADMIN_CAN_VIEW_CONTENT", "true")
+    with pilot_env.session() as s:
+        repo = Repo(s)
+        assert repo.facts(oa, cid) == []
+        assert repo.turns(oa, cid) == []

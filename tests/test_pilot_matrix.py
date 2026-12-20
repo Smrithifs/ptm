@@ -50,6 +50,10 @@ _LENDER_CONTENT = {"ma": "forbidden", "mb": "notfound", "oa_x": "ok",
 # lender-workspace writes (notes/decisions): merchant Forbidden AFTER the
 # case resolves; invisible -> NotFound
 _LENDER_WRITE = dict(_LENDER_CONTENT)
+# org_admin sees case METADATA only by default (ORG_ADMIN_CAN_VIEW_CONTENT
+# off): every content read that goes through _case_owned is NotFound,
+# identical to a foreign id.
+_ORG_ADMIN_CONTENT = dict(_CASE_READ, oa_x="notfound")
 # org-management on org X: only oa_x
 _ORG_X_ADMIN = {"ma": "notfound", "mb": "notfound", "oa_x": "ok",
                 "lx": "forbidden", "lpx": "forbidden", "ly": "notfound",
@@ -118,19 +122,19 @@ EXPECTED_OUTCOMES: dict[str, dict[str, str]] = {
     "redact_case": _MERCHANT_WRITE,
     "export_case": _MERCHANT_WRITE,
     # ------------------------------------------------------- Repo: documents
-    "find_document_by_sha": _CASE_READ,
+    "find_document_by_sha": _ORG_ADMIN_CONTENT,
     "add_document": _MERCHANT_WRITE,
-    "get_document": _CASE_READ,
-    "list_documents": _CASE_READ,
-    "document_extractions": _CASE_READ,
+    "get_document": _ORG_ADMIN_CONTENT,
+    "list_documents": _ORG_ADMIN_CONTENT,
+    "document_extractions": _ORG_ADMIN_CONTENT,
     "mark_document_deleted": _MERCHANT_WRITE,
     # ------------------------------------------------- Repo: turns/facts/memos
     "add_turn": _MERCHANT_WRITE,
-    "turns": _CASE_READ,
+    "turns": _ORG_ADMIN_CONTENT,
     "save_facts": _MERCHANT_WRITE,
-    "facts": _CASE_READ,
+    "facts": _ORG_ADMIN_CONTENT,
     "save_memo": _MERCHANT_WRITE,
-    "memos": _CASE_READ,
+    "memos": _ORG_ADMIN_CONTENT,
     # ------------------------------------------------- Repo: notes/decisions
     "add_lender_note": _LENDER_WRITE,
     "lender_notes": _LENDER_CONTENT,
@@ -148,7 +152,7 @@ EXPECTED_OUTCOMES: dict[str, dict[str, str]] = {
                      "admin": "forbidden"},
     "grant_terms": _ALL_OK,
     "grant_ai_processing": _ALL_OK,
-    "case_progress": {"ma": "ok", "mb": "notfound", "oa_x": "ok",
+    "case_progress": {"ma": "ok", "mb": "notfound", "oa_x": "notfound",
                       "lx": "ok", "lpx": "notfound", "ly": "notfound",
                       "lxy": "notfound", "oa_y": "notfound",
                       "admin": "notfound"},
@@ -157,11 +161,11 @@ EXPECTED_OUTCOMES: dict[str, dict[str, str]] = {
     "lender_queue": _ALL_OK,            # scoped; may be empty
     "request_deletion": _MERCHANT_WRITE,
     # ------------------------------------------------------- engine_bridge
-    "load_ledger": _CASE_READ,
-    "next_question": _CASE_READ,
+    "load_ledger": _ORG_ADMIN_CONTENT,
+    "next_question": _ORG_ADMIN_CONTENT,
     "answer": _MERCHANT_WRITE,
     "ingest_upload": _MERCHANT_WRITE,
-    "build_case_memo": _CASE_READ,
+    "build_case_memo": _ORG_ADMIN_CONTENT,
     "save_memo_version": _MERCHANT_WRITE,
 }
 

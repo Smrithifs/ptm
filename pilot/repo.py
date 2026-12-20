@@ -26,6 +26,11 @@ def _now() -> datetime:
     return datetime.now(timezone.utc)
 
 
+def _env_flag(name: str) -> bool:
+    import os
+    return os.getenv(name, "").strip().lower() in {"1", "true", "yes", "on"}
+
+
 def _row(table, **kw):
     return {c.name: kw[c.name] for c in table.c}
 
@@ -682,6 +687,12 @@ class Repo:
         # (users/orgs/audit only); case content functions deny them the
         # same NotFound as a foreign id so nothing can be probed.
         if principal.role_family == "platform_admin":
+            raise NotFound("Case")
+        # org_admin defaults to case METADATA only (get_case/list_cases);
+        # facts, turns, memos and documents require the explicit opt-in
+        # ORG_ADMIN_CAN_VIEW_CONTENT=true.
+        if principal.role_family == "org_admin" and not _env_flag(
+                "ORG_ADMIN_CAN_VIEW_CONTENT"):
             raise NotFound("Case")
         return self.get_case(principal, case_id)  # visibility-checked
 
