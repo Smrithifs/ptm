@@ -941,10 +941,28 @@ class Repo:
 
     # --------------------------------------------------- deletion/export
 
+    def _scrub_case_documents(self, case_id: str) -> int:
+        """Clear filename metadata, sha256 and extraction payloads from ALL
+        document rows of a case (deleted or not). sha256 is non-nullable and
+        unique per case, so each row gets a non-financial tombstone hash of
+        its own document_id. Returns rows touched."""
+        rows = self.s.execute(
+            select(m.documents.c.document_id)
+            .where(m.documents.c.case_id == case_id)).all()
+        for (doc_id,) in rows:
+            tomb = hashlib.sha256(f"deleted:{doc_id}".encode()).hexdigest()
+            self.s.execute(update(m.documents)
+                           .where(m.documents.c.document_id == doc_id)
+                           .values(deleted_at=func.coalesce(
+                               m.documents.c.deleted_at, _now()),
+                               original_filename_meta="",
+                               sha256=tomb, extraction_json="{}"))
+        return len(rows)
+
     def redact_case(self, principal: Principal, case_id: str) -> dict:
-        """Deletion request: redact financial content, keep tombstones.
-        Caller must have already removed stored files and checked
-        legal_hold. Returns summary."""
+        """Deletion request: revoke sharing, redact financial content, clear
+        document metadata, keep non-financial tombstones. Caller must have
+        already removed stored files and checked legal_hold."""
         c = self.get_case(principal, case_id)
         if c.get("legal_hold"):
             from pilot.policy import Forbidden
@@ -952,6 +970,16 @@ class Repo:
         if principal.role_family != "merchant" \
                 or c["owner_user_id"] != principal.user_id:
             raise NotFound("Case")
+        # 1. revoke sharing: withdraw the case_sharing consent and clear the
+        #    org link — lenders (notes/decisions included) lose access at
+        #    once because visibility requires shared_with_org_id.
+        if c.get("sharing_consent_id"):
+            self.withdraw_consent(principal, c["sharing_consent_id"],
+                                  case_id=case_id)
+        # 2. scrub document metadata (stored objects are deleted by the
+        #    caller; rows stay as tombstones)
+        n_docs = self._scrub_case_documents(case_id)
+        # 3. redact financial content, keep tombstones
         n_facts = self.s.execute(delete(m.case_facts).where(
             m.case_facts.c.case_id == case_id)).rowcount
         n_turns = self.s.execute(update(m.case_turns).where(
@@ -962,11 +990,15 @@ class Repo:
                 memo_json='{"redacted": true}')).rowcount
         _audit(self.s, principal, "case_redacted",
                target_type="case", target_id=case_id,
-               detail={"facts": n_facts, "turns": n_turns, "memos": n_memos})
+               detail={"facts": n_facts, "turns": n_turns, "memos": n_memos,
+                       "documents": n_docs})
+        # 4. close the case and drop the org link
         self.s.execute(update(m.cases).where(m.cases.c.case_id == case_id)
-                       .values(status="closed", updated_at=_now()))
+                       .values(status="closed", shared_with_org_id=None,
+                               sharing_consent_id=None, updated_at=_now()))
         return {"facts_redacted": n_facts, "turns_redacted": n_turns,
-                "memos_redacted": n_memos}
+                "memos_redacted": n_memos, "documents_scrubbed": n_docs,
+                "sharing_revoked": True}
 
     def export_case(self, principal: Principal, case_id: str) -> dict:
         """JSON export of the merchant's OWN data for a case. Merchant only —
@@ -1027,11 +1059,15 @@ class Repo:
                         filestore.delete(d["storage_key"])
                     except Exception:
                         pass  # missing object must not block the purge
-            if docs:
-                self.s.execute(update(m.documents).where(
-                    m.documents.c.case_id == cid,
-                    m.documents.c.deleted_at.is_(None)
-                ).values(deleted_at=_now()))
+            n_docs = self._scrub_case_documents(cid)
+            # purge is a system action: revoke any lingering share + consent
+            self.s.execute(update(m.consents).where(
+                m.consents.c.case_id == cid,
+                m.consents.c.withdrawn_at.is_(None)
+            ).values(withdrawn_at=_now()))
+            self.s.execute(update(m.cases).where(
+                m.cases.c.case_id == cid).values(
+                    shared_with_org_id=None, sharing_consent_id=None))
             n_facts = self.s.execute(delete(m.case_facts).where(
                 m.case_facts.c.case_id == cid)).rowcount
             n_turns = self.s.execute(update(m.case_turns).where(
@@ -1043,6 +1079,6 @@ class Repo:
             _audit(self.s, actor, "retention_purge",
                    target_type="case", target_id=cid,
                    detail={"facts": n_facts, "turns": n_turns,
-                           "memos": n_memos, "documents": len(docs)})
+                           "memos": n_memos, "documents": n_docs})
             summary["purged"] += 1
         return summary

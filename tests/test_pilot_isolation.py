@@ -565,3 +565,64 @@ def test_repo_is_only_sql_alembic_user():
     schema; models.py only declares tables."""
     src = (REPO_ROOT / "pilot" / "repo.py").read_text()
     assert "import sqlalchemy" in src or "from sqlalchemy" in src
+
+
+def test_deletion_request_hardening(world, pilot_env):
+    """P2.10: a deletion request must revoke sharing, close the case, deny
+    lender reads (notes/decisions included), scrub document filename_meta /
+    sha256 / extraction data, and keep a non-financial tombstone."""
+    ma, lx = world["ma"], world["lx"]
+    cid = world["case_a"]
+    fs = world["fs"]
+    with pilot_env.session() as s:
+        repo = Repo(s)
+        # lender can read everything before deletion
+        assert repo.get_case(lx, cid)["case_id"] == cid
+        assert repo.lender_notes(lx, cid)
+        assert repo.decisions(lx, cid)
+        doc = repo.get_document(ma, world["doc_a"])
+        # put a real object behind the storage key so deletion is real
+        p = fs.root / doc["storage_key"]
+        p.parent.mkdir(parents=True, exist_ok=True)
+        p.write_bytes(b"fake-png-bytes")
+        services.request_deletion(repo, ma, cid, filestore=fs)
+
+    with pilot_env.session() as s:
+        repo = Repo(s)
+        case = repo.get_case(ma, cid)
+        # sharing revoked + status closed
+        assert case["status"] == "closed"
+        assert case["shared_with_org_id"] is None
+        assert case["sharing_consent_id"] is None
+        # stored object gone
+        assert not (fs.root / doc["storage_key"]).exists()
+        # lender reads — case content AND notes/decisions — all NotFound
+        lx2 = repo.get_principal(lx.user_id)
+        for call in (
+            lambda: repo.get_case(lx2, cid),
+            lambda: repo.facts(lx2, cid),
+            lambda: repo.turns(lx2, cid),
+            lambda: repo.lender_notes(lx2, cid),
+            lambda: repo.decisions(lx2, cid),
+        ):
+            with pytest.raises(NotFound):
+                call()
+        # and the case no longer appears in the lender's queue
+        assert cid not in {c["case_id"] for c in repo.list_cases(lx2)}
+        # tombstones: document row still exists but scrubbed
+        row = s.execute(select(pm.documents).where(
+            pm.documents.c.document_id == world["doc_a"])).mappings().first()
+        assert row is not None  # tombstone kept
+        assert row["deleted_at"] is not None
+        assert row["original_filename_meta"] == ""
+        assert row["extraction_json"] in ("{}", "")
+        assert row["sha256"] != world["sha_a"]
+        # financial content redacted
+        assert repo.facts(ma, cid) == []
+        turns = repo.turns(ma, cid)
+        assert turns and all(t["answer_text"] == "[redacted]"
+                             for t in turns)
+        # case_sharing consent withdrawn
+        cons = s.execute(select(pm.consents).where(
+            pm.consents.c.case_id == cid)).mappings().all()
+        assert cons and all(c["withdrawn_at"] is not None for c in cons)
