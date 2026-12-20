@@ -1,117 +1,153 @@
-# Udaan
+<p align="center"><img src="docs/images/banner.jpg" alt="Udaan: your hustle, your credit, your udaan" width="100%"></p>
 
-A hackathon prototype of a merchant financial-evidence system for a regulated
-lender. It interviews a merchant in English, Hindi or Kannada, reads khata /
-supplier-invoice photos, reconciles everything into an append-only evidence
-ledger, and produces an explainable memo with six separate dimensions and an
-indicative capacity range. **The lender makes the final decision.** The app
-never outputs an approve or reject verdict.
+<h3 align="center">A lender helper platform that sees the business behind the QR code</h3>
 
-> **Synthetic data only.** All merchants, UPI series, documents and figures are
-> generated or hand-crafted for the demo. Do not upload real documents.
+<p align="center">
+<a href="https://ilos6cadw8hmzmodoqboha.streamlit.app"><b>▶ Try the live demo</b></a>
+· Voice in 4 languages · Reads handwritten khata · Every rupee labelled
+</p>
 
-## Setup
+---
 
-Python 3.10+ (developed on 3.10; 3.11 also works).
+## The problem
+
+A shop can be busy on UPI all year and still be invisible to a lender.
+
+- About **1.52 crore** of Paytm's 1.64 crore subscription merchants have no loan.
+- SIDBI estimates a **₹30 lakh crore** MSME credit gap.
+- In a 2026 Bengaluru study of 320 vendors and kirana owners, access to formal
+  credit scored lowest of everything measured.
+
+UPI shows money coming in. It does not show cash sales, supplier dues, udhaar or
+profit. Those live in a handwritten khata and a pile of bills.
+
+## The answer
+
+**The merchant talks and shows. Udaan turns it into evidence. The lender decides.**
+
+```mermaid
+flowchart LR
+    A[🎙️ Talk<br/>voice interview] --> C{Udaan<br/>cross-checks}
+    B[📒 Show<br/>khata and bills] --> C
+    P[📱 Payment data] --> C
+    C --> D[Evidence file<br/>verified · on paper · only said]
+    D --> E[🏦 Lender decides]
+    E --> F[✅ Merchant accepts one offer]
+```
+
+## See it work
+
+### It asks like a person, not a form
+
+<table><tr>
+<td width="50%" valign="top"><img src="docs/images/interview.jpg" alt="Voice interview"></td>
+<td width="50%" valign="top">
+
+- One question at a time, by voice or text
+- **English, Hindi, Kannada and Tamil**
+- Follows up when an answer and the records disagree
+- "I don't know" is a valid answer
+
+</td></tr></table>
+
+### It reads the khata
+
+<table><tr>
+<td width="50%" valign="top">
+
+- Handwritten cash book and stock register
+- Supplier invoices and what is still due
+- Stock received, sold and left
+- The merchant checks each figure before it counts
+
+</td>
+<td width="50%" valign="top"><img src="docs/images/khata.jpg" alt="Stock register read from a khata page"></td>
+</tr></table>
+
+### It separates proof from claims
+
+<table><tr>
+<td width="50%" valign="top"><img src="docs/images/evidence.jpg" alt="Sales split by strength of evidence"></td>
+<td width="50%" valign="top"><img src="docs/images/review.jpg" alt="Final review with next steps"></td>
+</tr></table>
+
+A stated ₹2,00,000 a month becomes **verified**, **backed by paper** and **not
+yet proven**, with clear next steps for the rest. Udaan never says approve or
+reject.
+
+### The merchant stays in control
+
+<img src="docs/images/offers.jpg" alt="Merchant accepts one offer" width="70%">
+
+Accept one offer and the others close. A WhatsApp alert can be sent in the
+merchant's language.
+
+## What makes it different
+
+| | Payment history alone | With Udaan |
+|---|---|---|
+| Sees | Money received digitally | Payments, cash book, bills and the merchant's answers |
+| Cash-heavy shop | Looks small | Cash book shown as evidence |
+| Supplier dues and udhaar | Not visible | Asked for and read |
+| Lender gets | A transaction record | A sourced evidence file |
+
+## Built to be trusted
+
+- **A person decides.** No approve or reject, and no made-up credit score.
+- **Traceable.** Each figure carries its source, method and period.
+- **Explainable.** Cross-checks and repayment maths are rules, not a black box.
+- **Consent first.** Recordings and photos go to AI only after the merchant
+  switches it on.
+- **Tested.** 179 automated tests pass.
+
+## Business
+
+The partner bank or NBFC lends and carries the risk. Paytm, as lending service
+provider, earns a fee. The merchant pays nothing for the assessment.
+
+| Target in 24 months | |
+|---|---|
+| Loans | 3 lakh |
+| Disbursed (₹75,000 average) | ₹2,250 crore |
+| Fee revenue (assumed 3%) | about ₹68 crore |
+
+**Pilot:** 45 days, 500 merchants with no offer today. Success means at least
+15% of completed files get a lender sanction.
+
+## Under the hood
+
+| Layer | Tools |
+|---|---|
+| App | Python, Streamlit, Pydantic, pandas |
+| Reading khata and bills | Google Gemini |
+| Speech | Sarvam AI, Gemini fallback, browser voices |
+| Storage | SQLite, with an append-only evidence ledger and audit log |
+| Sign-in and alerts | Google, mobile code (shown on screen in the demo), WhatsApp |
+
+More in [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
+
+## Try it in two minutes
+
+1. Open the [live demo](https://ilos6cadw8hmzmodoqboha.streamlit.app) and press
+   **Start**.
+2. Enter a mobile number and use the code shown on screen.
+3. Use the business name `sri sai stores` to get its sample khata and invoice.
+4. Answer a few questions, add both pages and read the final review.
+
+## Run it yourself
 
 ```bash
-python3 -m venv .venv
-source .venv/bin/activate
+python3 -m venv .venv && source .venv/bin/activate
 pip install -r requirements.txt
 cp .env.example .env
+streamlit run app.py --server.port 8510
 ```
 
-Edit `.env`:
+Add `LLM_PROVIDER`, `LLM_API_KEY`, `SARVAM_API_KEY`, `ADMIN_ID` and
+`ADMIN_PASSWORD` to `.env`. Without an AI key the app runs in offline demo mode.
+Run `pytest` for the tests.
 
-- `LLM_PROVIDER`: `gemini`, `openai`, `anthropic` or `mock`.
-- `LLM_API_KEY`: your key (live mode only). Never committed; `.env` is git-ignored.
-- `LLM_MODEL`, `LLM_MAX_TOKENS`: optional overrides.
-
-## Run
-
-```bash
-pytest                 # full test suite (no network needed)
-streamlit run app.py   # live mode if a key is set, else offline demo mode
-```
-
-**Offline demo mode**: set `DEMO_MODE=1`, use `LLM_PROVIDER=mock`, or simply
-leave `LLM_API_KEY` empty. The app banner tells you which mode is active.
-In demo mode the two pre-rendered documents in `demo_assets/` are the only
-files that can be read (matched by content hash to recorded extractions in
-`demo_data/extractions/`); the interview parser is fully deterministic and
-needs no model at all.
-
-To regenerate the demo documents:
-
-```bash
-python scripts/make_demo_docs.py
-```
-
-## Demo flow
-
-1. **Pick a role.** The sidebar "Merchant / Lender" selector is a convenience,
-   not access control — it is labelled as such on screen.
-2. **Merchant view.** Pick a synthetic merchant (DEMO01 is the guided kirana
-   demo). The adaptive interview asks one question at a time — follow-ups are
-   triggered by discrepancies, not a fixed script. "I don't know" is a valid,
-   recorded answer. Voice input records audio, transcribes it, and shows the
-   transcript for confirmation — it is record-and-transcribe, not a live voice
-   conversation.
-3. **Upload documents.** Upload `demo_assets/demo_invoice.png` (a ₹38,000
-   supplier invoice with no stated period) and `demo_assets/demo_khata.png`
-   (a 14-day cash-book page). Extracted values are shown for confirmation
-   before being added to the evidence ledger.
-4. **Watch reconciliation.** DEMO01 declares ₹2,00,000/month sales against
-   ~₹1,10,000 observed UPI — a ~₹90,000 gap. The khata supports roughly
-   ₹40,000/month (a labelled *derived estimate*, never a verified figure), so
-   the gap becomes `partially_explained` with supported and unsupported
-   amounts shown separately.
-5. **Lender view.** Pick the case to see the profile, UPI trend, the full
-   evidence table with provenance (source, method, status, period,
-   confidence), the component table (available/estimated/missing), the six
-   separate dimensions, capacity scenarios with their assumptions, memo
-   snapshots and the before/after diff, lender notes and the human-only
-   decision.
-
-## Layout
-
-```
-app.py                     thin Streamlit router (role selector)
-ui/merchant.py             interview, uploads, progress
-data/synthetic_merchants.py  seeded generator: 20 merchants + DEMO01
-ui/lender.py               evidence, components, dimensions, memo diff, decision
-ai/llm.py                  only provider code; retries, schema-validated JSON,
-                           MockProvider for demo/tests
-demo_data/                 recorded extractions + mock responses
-ai/evidence.py             Pydantic Fact/Period + append-only EvidenceLedger
-ai/platform_facts.py       UPI windows + repayment records -> verified facts
-ai/bill_reader.py          classify/extract/validate documents -> facts
-ai/reconciliation.py       deterministic discrepancy engine (5 output lists)
-ai/interview.py            adaptive state machine, en/hi/kn templates
-ai/cashflow.py             component table + conservative/base/upside scenarios
-ai/capacity.py             EMI-based indicative range + six dimensions
-ai/credit_memo.py          memo assembly + before/after diff (no verdict)
-ai/store.py                SQLite persistence + append-only audit log
-scripts/make_demo_docs.py  renders demo invoice/khata PNGs
-tests/                     80+ tests, all offline
-docs/ARCHITECTURE.md       module map and data flow
-docs/PROGRESS.md           milestone log
-```
-
-## Honest limitations
-
-- Financial logic is deterministic, but several judgement calls are documented
-  assumptions, not lender policy: the 50% base-scenario cash haircut, the COGS
-  fallback ratio, the 20% safety buffer, the 18%/12-month EMI illustration.
-- Khata debit/credit columns are treated as money-in/money-out; real khata
-  conventions vary.
-- An invoice with no stated billing period is a single purchase — it is never
-  converted into a monthly cost.
-- Extraction quality and verification status are separate fields; low LLM
-  confidence is not credit risk, and missing evidence is not weak finances.
-- There is no composite credit score and no validated prediction accuracy.
-- Hindi/Kannada question templates are first drafts; several newer slots use
-  English placeholders marked `TODO-kn` pending native-speaker review.
-- SQLite store is a prototype: no encryption, no access control.
-- Default model IDs in `ai/llm.py` were not re-verified against live provider
-  docs in this environment — set `LLM_MODEL` explicitly if needed.
+<sub>All merchants, payment data and documents in this demo are synthetic.
+Merchant counts are as given in the challenge brief. Sources:
+<a href="https://www.sidbi.in/blog/the-msme-credit-gap-in-india-what-does-the-data-say">SIDBI</a>,
+<a href="https://icert.org.in/upi-driven-financial-empowerment-of-street-vendors-and-kirana-store-owners-in-bengaluru/">Bengaluru study</a>.</sub>
