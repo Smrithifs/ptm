@@ -6,7 +6,7 @@ from streamlit.testing.v1 import AppTest
 from pilot import models
 from pilot.identity import Identity
 from pilot.repo import Repo
-from tests.conftest import make_identity
+from tests.conftest import bootstrap_org_admin, make_identity
 
 APP = str(Path(__file__).resolve().parent.parent / "app.py")
 
@@ -42,7 +42,9 @@ def test_merchant_submits_and_lender_decides(tmp_path, monkeypatch, pilot_env):
                      email_verified=True, name="Admin"), "platform_admin")["user_id"])
         org = repo.create_organisation(admin, "Test Bank", "lender")
         lender = repo.upsert_user(make_identity("lender_x"), "lender")
-        repo.add_membership(admin, org["organisation_id"], lender["user_id"],
+        oa = bootstrap_org_admin(repo, admin, org["organisation_id"],
+                                 tag="uia")
+        repo.add_membership(oa, org["organisation_id"], lender["user_id"],
                             "lender", org_wide=True)
     at.run()
     _click(at, "Submit case for review")

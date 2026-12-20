@@ -177,12 +177,25 @@ class Repo:
 
     # ---------------------------------------------------------- orgs
 
+    def _require_org_admin(self, actor: Principal, org_id: str) -> None:
+        """Org-management actions require an org_admin membership in THAT
+        organisation. platform_admin is deliberately NOT accepted: org
+        administration is the org_admin's job — platform_admin only creates
+        organisations and invitations."""
+        self._check_active(actor)
+        self.get_organisation(actor, org_id)  # NotFound for non-members
+        mem = actor.memberships.get(org_id)
+        if not mem or mem.get("role") != "org_admin":
+            from pilot.policy import Forbidden
+            raise Forbidden(
+                "Requires org_admin membership in this organisation.")
+
     def create_organisation(self, actor: Principal, name: str,
                             org_type: str = "lender") -> dict:
         self._check_active(actor)
-        if actor.role_family not in {"platform_admin", "org_admin"}:
+        if actor.role_family != "platform_admin":
             from pilot.policy import Forbidden
-            raise Forbidden("Cannot create organisations.")
+            raise Forbidden("Only platform_admin may create organisations.")
         vals = dict(organisation_id=str(__import__("uuid").uuid4()),
                     name=name, type=org_type, status="active",
                     created_at=_now())
@@ -240,8 +253,7 @@ class Repo:
 
     def add_membership(self, actor: Principal, org_id: str, user_id: str,
                        role: str, org_wide: bool = False) -> dict:
-        self._check_active(actor)
-        org = self.get_organisation(actor, org_id)
+        self._require_org_admin(actor, org_id)
         target = _get_user(self.s, user_id)
         if not target:
             raise NotFound("User")
@@ -253,12 +265,22 @@ class Repo:
                 m.memberships.c.organisation_id == org_id,
                 m.memberships.c.user_id == user_id)).mappings().first()
         if existing:
+            # Nobody can change their OWN role or org_wide flag.
+            if user_id == actor.user_id and (
+                    role != existing["role"]
+                    or org_wide != bool(existing["org_wide"])):
+                from pilot.policy import Forbidden
+                raise Forbidden(
+                    "Cannot change your own role or org-wide access.")
             self.s.execute(update(m.memberships)
                            .where(m.memberships.c.membership_id
                                   == existing["membership_id"])
                            .values(role=role, org_wide=org_wide,
                                    status="active"))
             return {**dict(existing), "role": role, "org_wide": org_wide}
+        if user_id == actor.user_id:
+            from pilot.policy import Forbidden
+            raise Forbidden("Cannot modify your own membership.")
         return self._insert_membership(org_id, user_id, role, org_wide,
                                        actor=actor)
 
@@ -277,8 +299,7 @@ class Repo:
         return vals
 
     def list_members(self, actor: Principal, org_id: str) -> list[dict]:
-        self._check_active(actor)
-        self.get_organisation(actor, org_id)
+        self._require_org_admin(actor, org_id)
         rows = self.s.execute(
             select(m.memberships, m.users.c.email, m.users.c.name,
                    m.users.c.role_family)
@@ -294,6 +315,14 @@ class Repo:
                           proposed_role: str) -> dict:
         self._check_active(actor)
         self.get_organisation(actor, org_id)
+        # org_admin of THIS org, or platform_admin (bootstrap path — an org
+        # may have no org_admin yet).
+        mem = actor.memberships.get(org_id)
+        if actor.role_family != "platform_admin" and (
+                not mem or mem.get("role") != "org_admin"):
+            from pilot.policy import Forbidden
+            raise Forbidden(
+                "Requires org_admin membership in this organisation.")
         if proposed_role not in {"lender", "org_admin"}:
             from pilot.policy import Forbidden
             raise Forbidden("Invalid proposed role.")

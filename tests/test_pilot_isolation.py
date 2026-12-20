@@ -20,7 +20,7 @@ from pilot.filestore import LocalFileStore
 from pilot.identity import Identity, identity_from_claims
 from pilot.policy import Forbidden, NotFound
 from pilot.repo import Repo
-from tests.conftest import make_identity, seed_user
+from tests.conftest import bootstrap_org_admin, make_identity, seed_user
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
 
@@ -41,10 +41,15 @@ def world(pilot_env, tmp_path):
         repo = Repo(s)
         org_x = repo.create_organisation(admin, "OrgX", "lender")
         org_y = repo.create_organisation(admin, "OrgY", "lender")
-        repo.add_membership(admin, org_x["organisation_id"], lx.user_id,
+        # org_admin membership can only come from the invitation flow
+        oa_x = bootstrap_org_admin(repo, admin, org_x["organisation_id"],
+                                   tag="oax")
+        oa_y = bootstrap_org_admin(repo, admin, org_y["organisation_id"],
+                                   tag="oay")
+        repo.add_membership(oa_x, org_x["organisation_id"], lx.user_id,
                             "lender", org_wide=True)
         # lender_y is a member of org Y but NOT org-wide and unassigned
-        repo.add_membership(admin, org_y["organisation_id"], ly.user_id,
+        repo.add_membership(oa_y, org_y["organisation_id"], ly.user_id,
                             "lender", org_wide=False)
         lx = repo.get_principal(lx.user_id)
         ly = repo.get_principal(ly.user_id)
@@ -84,6 +89,7 @@ def world(pilot_env, tmp_path):
 
     return {
         "ma": ma, "mb": mb, "admin": admin, "lx": lx, "ly": ly,
+        "oa_x": oa_x, "oa_y": oa_y,
         "org_x": org_x["organisation_id"], "org_y": org_y["organisation_id"],
         "case_a": cid, "case_b": case_b["case_id"],
         "doc_a": doc["document_id"], "sha_a": "a" * 64,
@@ -195,15 +201,8 @@ def test_assigned_non_orgwide_lender_sees_only_assigned(world, pilot_env):
     with pilot_env.session() as s:
         repo = Repo(s)
         ma, ly, admin = world["ma"], world["ly"], world["admin"]
-        # create an org_admin for org Y via platform_admin
-        oa_ident = Identity(issuer="dev-fake", subject="orgadmin-y",
-                            email="orgadmin.y@example.test",
-                            email_verified=True, name="OrgAdmin Y")
-        oa = repo.get_principal(
-            repo.upsert_user(oa_ident, "org_admin")["user_id"])
-        repo.add_membership(admin, world["org_y"], oa.user_id, "org_admin",
-                            org_wide=True)
-        oa = repo.get_principal(oa.user_id)
+        # org_admin for org Y, bootstrapped via the invitation flow
+        oa = bootstrap_org_admin(repo, admin, world["org_y"], tag="oay2")
 
         c2 = repo.create_case(ma)
         cid2 = c2["case_id"]

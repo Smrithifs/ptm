@@ -123,8 +123,9 @@ def _case_review(repo, principal, case_id, cfg):
     with decide:
         _notes_decisions(repo, principal, case_id)
 
-    # org_admin / platform_admin may assign the case within its org
-    if principal.role_family in {"org_admin", "platform_admin"} \
+    # org_admin may assign the case within its org (list_members requires
+    # org_admin; platform_admin manages orgs/invitations only)
+    if principal.role_family == "org_admin" \
             and case.get("shared_with_org_id"):
         members = repo.list_members(principal, case["shared_with_org_id"])
         lenders = [m_["user_id"] for m_ in members

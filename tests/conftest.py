@@ -74,3 +74,29 @@ def seed_user(pilot_env, key: str, role_family: str | None = None):
                                     DEV_FAKE_IDENTITIES if d["key"] == key))
         principal = repo.get_principal(row["user_id"])
     return ident, principal
+
+
+def bootstrap_org_admin(repo, admin, org_id: str, tag: str = "oa"):
+    """Grant `org_id`'s first org_admin membership via the invitation flow —
+    the ONLY path that grants org_admin (add_membership itself requires one).
+    `admin` is a platform_admin Principal; `repo` must be in an open session.
+    Returns the org_admin Principal."""
+    ident = Identity(issuer="dev-fake", subject=f"{tag}-{org_id[:8]}",
+                     email=f"{tag}.{org_id[:8]}@example.test",
+                     email_verified=True, name=f"OrgAdmin {tag}")
+    row = repo.upsert_user(ident, "org_admin")
+    inv = repo.create_invitation(admin, org_id, ident.email, "org_admin")
+    repo.accept_invitation(repo.get_principal(row["user_id"]),
+                           inv["raw_token"])
+    return repo.get_principal(row["user_id"])
+
+
+def org_with_admin(pilot_env, admin: "Principal", name: str = "OrgX"):
+    """platform_admin creates an org and bootstraps its org_admin.
+    Returns (org_dict, org_admin_principal)."""
+    with pilot_env.session() as s:
+        repo = Repo(s)
+        org = repo.create_organisation(admin, name, "lender")
+        oa = bootstrap_org_admin(repo, admin, org["organisation_id"],
+                                 tag=name.lower())
+    return org, oa
