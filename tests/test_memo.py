@@ -225,10 +225,13 @@ def test_dues_arrears_reduce_by_arrears_over_months():
     oblig = existing_obligations(led)
     assert oblig["supplier_dues_arrears_inr"] == 30_000
     assert oblig["supplier_dues_monthly_outflow_inr"] == 10_000
-    # longer credit window -> bigger float -> smaller arrears
+    # longer DECLARED credit window is capped at max_credit_days_counted
+    # (45): float = 70,000*45/30 = 105,000; dues 100,000 -> arrears 0
     led2 = _obligations_only(dues=100_000, purchases=70_000, credit_days=60)
     oblig2 = existing_obligations(led2)
-    assert oblig2["supplier_dues_expected_float_inr"] == 140_000
+    assert oblig2["supplier_credit_days"] == 60
+    assert oblig2["supplier_credit_days_counted"] == 45
+    assert oblig2["supplier_dues_expected_float_inr"] == 105_000
     assert oblig2["supplier_dues_arrears_inr"] == 0
     assert oblig2["supplier_dues_monthly_outflow_inr"] == 0
 
@@ -399,3 +402,48 @@ def test_load_merchant_facts_idempotent():
     load_merchant_facts(led2, m)
     load_merchant_facts(led2, m2)
     assert len(led2.all()) > n1
+
+
+def test_credit_days_capped_at_max_counted():
+    """Declared credit days above max_credit_days_counted (default 45) are
+    clamped for the float calculation; the uncounted excess surfaces as
+    arrears. 30-day behaviour is unchanged."""
+    from ai.capacity import CapacityConfig
+    cfg = CapacityConfig()
+    assert cfg.max_credit_days_counted == 45
+    # 365 declared days would give float 70k*365/30 ~= 850k -> arrears 0.
+    # Capped at 45 -> float 105k; dues 200k -> arrears 95k.
+    led = _obligations_only(dues=200_000, purchases=70_000, credit_days=365)
+    oblig = existing_obligations(led, cfg)
+    assert oblig["supplier_credit_days"] == 365
+    assert oblig["supplier_credit_days_counted"] == 45
+    assert oblig["supplier_dues_expected_float_inr"] == 105_000
+    assert oblig["supplier_dues_arrears_inr"] == 95_000
+    assert "declared 365 days, counted 45" in oblig["dues_outflow_note"]
+    # 30 days is below the cap -> identical to before
+    led2 = _obligations_only(dues=40_000, purchases=70_000, credit_days=30)
+    o2 = existing_obligations(led2, cfg)
+    assert o2["supplier_dues_expected_float_inr"] == 70_000
+    assert o2["supplier_dues_arrears_inr"] == 0
+    assert "declared" not in o2["dues_outflow_note"]
+
+
+def test_invoice_backed_long_credit_terms_not_capped():
+    """An uploaded supplier invoice stating longer terms overrides the
+    declared-days cap (document-extracted, not merchant say-so)."""
+    from ai.capacity import CapacityConfig
+    from ai.evidence import Fact, Period
+    led = EvidenceLedger("t")
+    led.add_fact(field="inventory_purchase_inr", value=70_000,
+                 source_type="interview",
+                 verification_status="merchant_declared")
+    led.add_fact(field="supplier_dues_inr", value=200_000,
+                 source_type="interview",
+                 verification_status="merchant_declared")
+    led.add_fact(field="supplier_credit_days", value=90,
+                 source_type="supplier_invoice",
+                 verification_status="document_extracted")
+    oblig = existing_obligations(led, CapacityConfig())
+    assert oblig["supplier_credit_days_counted"] == 90
+    assert oblig["supplier_dues_expected_float_inr"] == 210_000
+    assert oblig["supplier_dues_arrears_inr"] == 0

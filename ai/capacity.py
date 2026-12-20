@@ -25,6 +25,8 @@ class CapacityConfig:
     tenure_months: int = 12             # illustrative tenure
     indicative_low_factor: float = 0.7  # low end of the indicative principal range
     dues_clearance_months: int = 3      # months allowed to clear supplier arrears
+    max_credit_days_counted: int = 45   # declared days above this are clamped
+                                        # for the float calc (implausible terms)
     LABEL: str = "illustrative placeholders, not lender policy"
 
 
@@ -111,7 +113,23 @@ def existing_obligations(ledger: EvidenceLedger,
         dues_source = "invoice_documents"
         dues_fact_ids = [f.id for f in doc_out_facts]
     credit_f = _latest(ledger, "supplier_credit_days")
-    credit_days = credit_f.value if credit_f else None
+    declared_days = credit_f.value if credit_f else None
+    # Plausibility cap: merchant-DECLARED credit days above
+    # max_credit_days_counted are clamped for the float calculation —
+    # anything beyond the cap cannot justify extra float and surfaces as
+    # arrears instead. Document-extracted terms (an uploaded supplier
+    # invoice stating longer terms) are evidence, not say-so, and are NOT
+    # capped.
+    doc_backed_days = credit_f is not None and credit_f.source_type in {
+        "supplier_invoice", "khata", "uploaded_statement", "derived"}
+    if declared_days is not None and declared_days > cfg.max_credit_days_counted \
+            and not doc_backed_days:
+        counted_days = cfg.max_credit_days_counted
+        days_clamped = True
+    else:
+        counted_days = declared_days
+        days_clamped = False
+    credit_days = counted_days
     purch_f = (_latest(ledger, "inventory_purchase_inr")
                or _latest(ledger, "monthly_stock_cost_inr"))
     monthly_purchases = purch_f.value if purch_f else None
@@ -120,7 +138,10 @@ def existing_obligations(ledger: EvidenceLedger,
         if terms_known:
             expected_float = monthly_purchases * credit_days / 30
             arrears = max(0, dues_value - expected_float)
-            float_note = (f"normal float ~₹{expected_float:,.0f} "
+            clamp_txt = (f"declared {declared_days} days, counted "
+                         f"{counted_days} (cap {cfg.max_credit_days_counted}); "
+                         if days_clamped else "")
+            float_note = (f"{clamp_txt}normal float ~₹{expected_float:,.0f} "
                           f"(₹{monthly_purchases:,}/mo purchases x "
                           f"{credit_days}-day credit / 30)")
         else:
@@ -159,7 +180,9 @@ def existing_obligations(ledger: EvidenceLedger,
         "supplier_dues_monthly_outflow_inr": dues_outflow,
         "supplier_dues_value_inr": dues_value or None,
         "supplier_dues_source": dues_source if dues_value else None,
-        "supplier_credit_days": credit_days,
+        "supplier_credit_days": declared_days,
+        "supplier_credit_days_counted": counted_days,
+        "supplier_credit_days_clamped": days_clamped,
         "monthly_purchases_inr": monthly_purchases,
         "supplier_dues_expected_float_inr": (
             int(round(expected_float)) if expected_float is not None else None),
@@ -325,6 +348,9 @@ def memo_dimensions(ledger: EvidenceLedger, comps: list[Component],
               oblig["supplier_dues_expected_float_inr"],
           "supplier_dues_arrears_inr": oblig["supplier_dues_arrears_inr"],
           "supplier_dues_source": oblig["supplier_dues_source"],
+          "supplier_credit_days_declared": oblig["supplier_credit_days"],
+          "supplier_credit_days_counted": oblig["supplier_credit_days_counted"],
+          "supplier_credit_days_clamped": oblig["supplier_credit_days_clamped"],
           "monthly_purchases_inr": oblig["monthly_purchases_inr"],
           "dues_clearance_months": oblig["dues_clearance_months"],
           "dues_outflow_note": oblig["dues_outflow_note"],
