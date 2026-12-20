@@ -11,9 +11,11 @@ import re
 from pathlib import Path
 
 import pytest
+from sqlalchemy import select
 
 from ai.evidence import Fact, Period
 from pilot import engine_bridge as eb
+from pilot import models as pm
 from pilot import services
 from pilot.config import PilotConfig
 from pilot.filestore import LocalFileStore
@@ -23,6 +25,15 @@ from pilot.repo import Repo
 from tests.conftest import bootstrap_org_admin, make_identity, seed_user
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
+
+
+def _extra_lender(repo, tag: str):
+    """A lender-family user that is not one of the two DEV_FAKE lender keys
+    (the role matrix needs more lender shapes than the picker ships)."""
+    ident = Identity(issuer="dev-fake", subject=f"mx-{tag}",
+                     email=f"mx.{tag}@example.test",
+                     email_verified=True, name=f"MX {tag}")
+    return repo.get_principal(repo.upsert_user(ident, "lender")["user_id"])
 
 
 # ---------------------------------------------------------------- world --
@@ -36,7 +47,6 @@ def world(pilot_env, tmp_path):
     _, admin = seed_user(pilot_env, "orgadmin_x", "platform_admin")
     lx = seed_user(pilot_env, "lender_x")[1]
     ly = seed_user(pilot_env, "lender_y")[1]
-
     with pilot_env.session() as s:
         repo = Repo(s)
         org_x = repo.create_organisation(admin, "OrgX", "lender")
@@ -51,8 +61,16 @@ def world(pilot_env, tmp_path):
         # lender_y is a member of org Y but NOT org-wide and unassigned
         repo.add_membership(oa_y, org_y["organisation_id"], ly.user_id,
                             "lender", org_wide=False)
+        lpx = _extra_lender(repo, "lpx")
+        repo.add_membership(oa_x, org_x["organisation_id"], lpx.user_id,
+                            "lender", org_wide=False)
+        lxy = _extra_lender(repo, "lxy")
+        repo.add_membership(oa_y, org_y["organisation_id"], lxy.user_id,
+                            "lender", org_wide=True)
         lx = repo.get_principal(lx.user_id)
         ly = repo.get_principal(ly.user_id)
+        lpx = repo.get_principal(lpx.user_id)
+        lxy = repo.get_principal(lxy.user_id)
 
         # merchant A: profile, consents, case with content
         services.save_profile(repo, ma, {"business_name": "A Shop",
@@ -77,6 +95,11 @@ def world(pilot_env, tmp_path):
                                 filename_meta="invoice.png")
         # share with org X (records case_sharing consent)
         services.submit_case(repo, ma, cid, org_x["organisation_id"])
+        consent_row = repo.s.execute(
+            select(pm.consents.c.consent_id).where(
+                pm.consents.c.user_id == ma.user_id,
+                pm.consents.c.case_id == cid)).first()
+        consent_id = consent_row[0] if consent_row else ""
         repo.add_lender_note(lx, cid, "looks fine")
         repo.record_decision(lx, cid, "more_info",
                              reason_code="insufficient_evidence")
@@ -89,7 +112,8 @@ def world(pilot_env, tmp_path):
 
     return {
         "ma": ma, "mb": mb, "admin": admin, "lx": lx, "ly": ly,
-        "oa_x": oa_x, "oa_y": oa_y,
+        "oa_x": oa_x, "oa_y": oa_y, "lpx": lpx, "lxy": lxy,
+        "consent_id": consent_id,
         "org_x": org_x["organisation_id"], "org_y": org_y["organisation_id"],
         "case_a": cid, "case_b": case_b["case_id"],
         "doc_a": doc["document_id"], "sha_a": "a" * 64,
