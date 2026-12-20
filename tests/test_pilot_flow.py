@@ -365,3 +365,25 @@ def test_consent_versioning_and_withdrawal(pilot_env):
         assert c["policy_version"] == services.POLICY_VERSION
         repo.withdraw_consent(m, c["consent_id"])
         assert not repo.has_consent(m.user_id, "ai_processing")
+
+
+def test_email_normalised_at_upsert_and_invite(pilot_env):
+    """Item 2: emails are strip+lowercased at upsert_user and when matching
+    invitations — a mixed-case IdP email must still match."""
+    from pilot.identity import Identity
+    _, admin = seed_user(pilot_env, "orgadmin_x", "platform_admin")
+    org, oa = org_with_admin(pilot_env, admin, "OrgNorm")
+    org_id = org["organisation_id"]
+    mixed = Identity(issuer="dev-fake", subject="mixed-case",
+                     email="  New.Lender@Example.TEST ",
+                     email_verified=True, name="Mixed")
+    with pilot_env.session() as s:
+        repo = Repo(s)
+        inv = repo.create_invitation(admin, org_id,
+                                     "new.lender@example.test", "lender")
+        row = repo.upsert_user(mixed, "merchant")
+        assert row["email"] == "new.lender@example.test"
+        p = repo.get_principal(row["user_id"])
+        assert p.email == "new.lender@example.test"
+        repo.accept_invitation(p, inv["raw_token"])
+        assert org_id in repo.get_principal(p.user_id).memberships

@@ -80,7 +80,7 @@ class Repo:
         uid = str(__import__("uuid").uuid4())
         vals = dict(user_id=uid, issuer=principal_identity.issuer,
                     subject=principal_identity.subject,
-                    email=principal_identity.email,
+                    email=(principal_identity.email or "").strip().lower(),
                     email_verified=principal_identity.email_verified,
                     name=principal_identity.name,
                     role_family=role_family, account_status="active",
@@ -398,7 +398,7 @@ class Repo:
                                   == inv["invitation_id"])
                            .values(status="expired"))
             raise NotFound("Invitation")
-        if inv["email"] != principal.email:
+        if (principal.email or "").strip().lower() != inv["email"]:
             raise NotFound("Invitation")  # same NotFound: no probing
         # Role-family rules:
         # - lender/org_admin accounts accept into their existing family.
