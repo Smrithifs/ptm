@@ -8,7 +8,8 @@ import os
 # never overrides variables that already exist, so set them before importing
 # the app: a real LLM_API_KEY must not leak into tests.
 os.environ.update(LLM_PROVIDER="mock", LLM_API_KEY="", LLM_MODEL="",
-                  DEMO_MODE="", APP_MODE="")
+                  DEMO_MODE="", APP_MODE="", SARVAM_API_KEY="",
+                  TWILIO_ACCOUNT_SID="", TWILIO_AUTH_TOKEN="", TWILIO_WHATSAPP_FROM="")
 
 from contextlib import contextmanager
 from types import SimpleNamespace

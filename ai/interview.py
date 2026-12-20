@@ -18,10 +18,11 @@ from dataclasses import dataclass, field
 from typing import Any, Callable, Optional
 
 from ai.evidence import EvidenceLedger, Fact, Period
+from ai import sarvam
 from ai.llm import LLMError, complete
 from ai.reconciliation import ReconReport, run_reconciliation
 
-LANG_NAMES = {"en": "English", "hi": "Hindi", "kn": "Kannada"}
+LANG_NAMES = {"en": "English", "hi": "Hindi", "kn": "Kannada", "ta": "Tamil"}
 MAX_QUESTIONS_DEFAULT = 24   # 14 slots + follow-ups + one clarify re-ask each
 MAX_EXTRACT_FAILURES = 2
 
@@ -44,26 +45,25 @@ SLOTS: list[Slot] = [
         "en": "What are your total sales in a typical month (in rupees)?",
         "hi": "एक सामान्य महीने में आपकी कुल बिक्री कितनी होती है (रुपयों में)?",
         "kn": "ಒಂದು ಸಾಮಾನ್ಯ ತಿಂಗಳಿನಲ್ಲಿ ನಿಮ್ಮ ಒಟ್ಟು ಮಾರಾಟ ಎಷ್ಟು (ರೂಗಳಲ್ಲಿ)?",
+        "ta": "ஒரு சாதாரண மாதத்தில் உங்கள் மொத்த விற்பனை எவ்வளவு (ரூபாய்களில்)?",
     }, False),
     Slot("cash_sales", ("cash_sales_inr",), "money", {
         "en": "How much of that is cash sales (notes/coins, not UPI)?",
         "hi": "उसमें से कितनी नकद बिक्री है (नोट/सिक्के, UPI नहीं)?",
         "kn": "ಅದರಲ್ಲಿ ಎಷ್ಟು ನಗದು ಮಾರಾಟ (ನೋಟು/ನಾಣ್ಯ, UPI ಅಲ್ಲ)?",
+        "ta": "அதில் எவ்வளவு பணம் விற்பனை (நோட்டுகள்/நாணயங்கள், UPI இல்லை)?",
     }, False),
-    Slot("other_digital", ("other_digital_sales_inr",), "money", {
-        "en": "Any sales on other apps like Paytm, PhonePe or card? How much per month?",
-        "hi": "Paytm, PhonePe या कार्ड जैसी अन्य ऐप्स पर कितनी बिक्री? महीने में कितनी?",
-        "kn": "Paytm, PhonePe ಅಥವಾ ಕಾರ್ಡ್‌ನಂತಹ ಇತರ ಆ್ಯಪ್‌ಗಳಲ್ಲಿ ನಿಮಗೆ ಮಾರಾಟಗಳಿವೆಯೇ? ತಿಂಗಳಿಗೆ ಎಷ್ಟು?",
-    }),
     Slot("inventory_purchases", ("inventory_purchase_inr",), "money", {
         "en": "How much do you spend on stock/inventory purchases in a typical month?",
         "hi": "एक सामान्य महीने में आप स्टॉक/माल की खरीद पर कितना खर्च करते हैं?",
         "kn": "ಒಂದು ಸಾಮಾನ್ಯ ತಿಂಗಳಿನಲ್ಲಿ ಸರಕು/ಸ್ಟಾಕ್ ಖರೀದಿಗೆ ಎಷ್ಟು ಖರ್ಚು?",
+        "ta": "ஒரு சாதாரண மாதத்தில் பங்கு/சரக்கு வாங்குவதற்கு எவ்வளவு செலவாகிறது?",
     }, False),
     Slot("supplier_credit_days", ("supplier_credit_days",), "days", {
         "en": "Do suppliers give you credit? For how many days? (Say 'no' if not)",
         "hi": "क्या सप्लायर आपको उधार (क्रेडिट) देते हैं? कितने दिन का? ('नहीं' कहें यदि नहीं)",
         "kn": "ಸರಬರಾಜುದಾರರು ನಿಮಗೆ ಸಾಲ (ಕ್ರೆಡಿಟ್) ನೀಡುತ್ತಾರೆಯೇ? ಎಷ್ಟು ದಿನಗಳವರೆಗೆ? ('ಇಲ್ಲ' ಎಂದು ಹೇಳಿ.)",
+        "ta": "வழங்குநர்கள் உங்களுக்கு கடன் கொடுக்கிறார்களா? எத்தனை நாட்கள்? (இல்லை என்று சொல்லவும்)",
     }),
     Slot("supplier_dues", ("supplier_dues_inr", "supplier_credit_outstanding_inr"), "money", {
         "en": "How much do you currently owe your suppliers in total?",
@@ -71,47 +71,56 @@ SLOTS: list[Slot] = [
         # suppliers (not the other way round).
         "hi": "आपको अपने सप्लायर्स को अभी कुल कितनी राशि चुकानी बाकी है?",
         "kn": "ನೀವು ಸರಬರಾಜುದಾರರಿಗೆ ಈಗ ಪಾವತಿಸಬೇಕಾದ ಒಟ್ಟು ಮೊತ್ತ ಎಷ್ಟು?",
+        "ta": "நீங்கள் தற்போது வழங்குநர்களுக்கு மொத்தம் எவ்வளவு கடன் உள்ளது?",
     }),
     Slot("rent", ("rent_inr",), "money", {
         "en": "What is your monthly rent or shop license fee?",
         "hi": "आपका मासिक किराया या दुकान का लाइसेंस शुल्क कितना है?",
         "kn": "ನಿಮ್ಮ ಮಾಸಿಕ ಬಾಡಿಗೆ ಎಷ್ಟು?",
+        "ta": "உங்கள் மாதாந்திர வாடகை அல்லது கடை உரிமக் கட்டணம் எவ்வளவு?",
     }, False),
     Slot("wages", ("wages_inr",), "money", {
         "en": "Monthly wages/salary you pay to staff?",
         "hi": "कर्मचारियों को दिया जाने वाला मासिक वेतन कितना है?",
         "kn": "ನಿಮ್ಮ ಸಿಬ್ಬಂದಿಗೆ ತಿಂಗಳಿಗೆ ಎಷ್ಟು ಸಂಬಳ ಕೊಡುತ್ತೀರಿ?",
+        "ta": "ஊழியர்களுக்கு நீங்கள் கொடுக்கும் மாதாந்திர ஊதியம் எவ்வளவு?",
     }, False),
     Slot("utilities", ("utilities_inr",), "money", {
         "en": "Monthly electricity, water and phone/internet bills roughly?",
         "hi": "बिजली, पानी और फोन/इंटरनेट के मासिक बिल लगभग कितने?",
         "kn": "ವಿದ್ಯುತ್, ನೀರು ಮತ್ತು ಫೋನ್/ಇಂಟರ್ನೆಟ್ ಬಿಲ್ ತಿಂಗಳಿಗೆ ಸುಮಾರು ಎಷ್ಟು?",
+        "ta": "மாதாந்திர மின்சாரம், தண்ணீர் மற்றும் தொலைபேசி/இணைய பில்கள் தோராயமாக எவ்வளவு?",
     }, False),
     Slot("receivables", ("receivables_inr",), "money", {
         "en": "How much do customers currently owe you (udhaar/credit you gave)?",
         # hi rewritten so direction is unambiguous: customers owe the MERCHANT.
         "hi": "आपके ग्राहकों ने आपसे उधार (credit) में कुल कितनी राशि ली है?",
         "kn": "ಗ್ರಾಹಕರು ನಿಮಗೆ ಕೊಡಬೇಕಾದ ಉದ್ರಿ (ಸಾಲ) ಈಗ ಒಟ್ಟು ಎಷ್ಟು?",
+        "ta": "வாடிக்கையாளர்கள் தற்போது உங்களுக்கு எவ்வளவு கடன் உள்ளது (பெற்ற கடன்)?",
     }),
     Slot("existing_debt", ("existing_debt_inr",), "money", {
         "en": "Any other loans or borrowings you are repaying? Total outstanding amount?",
         "hi": "क्या आप कोई और लोन चुका रहे हैं? कुल बाकी राशि कितनी है?",
         "kn": "ನೀವು ಬೇರೆ ಯಾವುದಾದರೂ ಸಾಲ ತೀರಿಸುತ್ತಿದ್ದೀರಾ? ಒಟ್ಟು ಎಷ್ಟು ಬಾಕಿ ಇದೆ?",
+        "ta": "நீங்கள் திருப்பிச் செலுத்தும் வேறு எந்த கடன்கள் உள்ளன? மொத்த மீதமுள்ள தொகை எவ்வளவு?",
     }),
     Slot("monthly_instalment", ("monthly_debt_service_inr",), "money", {
         "en": "What is the total monthly instalment (EMI) you pay on all loans?",
         "hi": "आप सभी लोन की कुल मासिक किस्त (EMI) कितनी है?",
         "kn": "ನಿಮ್ಮ ಎಲ್ಲಾ ಸಾಲಗಳ ಮಾಸಿಕ ಕಂತು (EMI) ಎಷ್ಟು?",
+        "ta": "அனைத்து கடன்களிலும் நீங்கள் செலுத்தும் மொத்த மாதாந்திர தவணை (EMI) எவ்வளவு?",
     }),
     Slot("loan_purpose", ("loan_purpose",), "text", {
         "en": "What is this loan for? (e.g. restock, expand, equipment)",
         "hi": "यह लोन किस काम के लिए है? (जैसे माल भरना, विस्तार, उपकरण)",
         "kn": "ಈ ಸಾಲ ಯಾವ ಉದ್ದೇಶಕ್ಕೆ ಬೇಕು? (ಉದಾ: ಸರಕು ಖರೀದಿ, ಅಂಗಡಿ ವಿಸ್ತರಣೆ, ಉಪಕರಣ)",
+        "ta": "இந்த கடன் எதற்காக? (எ.கா. பங்கு மீண்டெடுப்பு, விரிவாக்கம், உபகரணங்கள்)",
     }),
     Slot("requested_amount", ("requested_amount_inr",), "money", {
         "en": "How much money do you want to borrow, in rupees?",
         "hi": "आपको कितनी रकम (रुपयों में) चाहिए?",
         "kn": "ನಿಮಗೆ ಎಷ್ಟು ಸಾಲ ಬೇಕು (ರೂಪಾಯಿಗಳಲ್ಲಿ)?",
+        "ta": "நீங்கள் எவ்வளவு பணம் கடனாக விரும்புகிறீர்கள் (ரூபாய்களில்)?",
     }),
 ]
 
@@ -144,11 +153,13 @@ DONKEY_PHRASES = {
            "en jaanna nahin", "पता नहीं", "नहीं पता", "पता नही"},
     "kn": {"gottilla", "tiledilla", "telli", "saarilla", "gotilla",
            "ಗೊತ್ತಿಲ್ಲ", "ತಿಳಿದಿಲ್ಲ"},
+    "ta": {"theriyadhu", "theriyala", "ariyala", "yov", "தெரியல", "தெரியலை", "அறியல"},
 }
 NO_CREDIT_PHRASES = {
     "en": {"no", "no credit", "none", "nahi", "nahin"},
     "hi": {"nahi", "nahin", "no", "nahi dete", "नहीं", "नही"},
     "kn": {"illa", "barle", "illa baruttare", "ಇಲ್ಲ"},
+    "ta": {"illai", "illai", "no", "இல்லை"},
 }
 
 # Yes/no for the confirm-before-save step.
@@ -157,17 +168,20 @@ AFFIRM_PHRASES = {
            "ji", "exactly"},
     "hi": {"haan", "han", "ji", "sahi", "हां", "हाँ", "जी", "सही"},
     "kn": {"sari", "haudu", "ಹೌದು", "ಸರಿ", "ಹೌದು"},
+    "ta": {"aam", "correct", "sari", "yes", "ஆம்", "சரி"},
 }
 NEGATE_PHRASES = {
     "en": {"no", "nope", "wrong", "incorrect", "nahi", "nahin"},
     "hi": {"nahi", "nahin", "galat", "नहीं", "नही", "गलत"},
     "kn": {"illa", "incorrect", "ಇಲ್ಲ", "ತಪ್ಪು"},
+    "ta": {"illai", "wrong", "incorrect", "இல்லை", "தவறு"},
 }
 
 CONFIRM_TEMPLATES = {
     "en": "You said {amount}, correct? (answer yes/no, or type the right amount)",
     "hi": "आपने {amount} कहा, क्या यह सही है? (हाँ/नहीं कहें, या सही रकम लिखें)",
     "kn": "ನೀವು {amount} ಎಂದು ಹೇಳಿದ್ದೀರಿ, ಸರಿಯೇ? (ಹೌದು/ಇಲ್ಲ ಎಂದು ಹೇಳಿ, ಅಥವಾ ಸರಿಯಾದ ಮೊತ್ತ ಬರೆಯಿರಿ)",
+    "ta": "நீங்கள் {amount} என்று சொன்னீர்கள், சரியா? (ஆம்/இல்லை என்று சொல்லுங்கள், அல்லது சரியான தொகையை தட்டச்சு செய்யுங்கள்)",
 }
 
 # ------------------------------------------------------- number parsing
@@ -200,7 +214,13 @@ WORD_NUM_KN = {  # romanized Kannada + script (native review pending)
     "ಇಪ್ಪತ್ತು": 20, "ಮೂವತ್ತು": 30, "ನಲವತ್ತು": 40, "ಐವತ್ತು": 50,
     "ಅರವತ್ತು": 60, "ಎಪ್ಪತ್ತು": 70, "ಎಂಬತ್ತು": 80, "ತೊಂಬತ್ತು": 90,
 }
-NUM_WORDS = {**WORD_NUM, **WORD_NUM_HI, **WORD_NUM_KN}
+WORD_NUM_TA = {  # native review pending
+    "ஒரு": 1, "ஒன்று": 1, "இரண்டு": 2, "ரெண்டு": 2, "மூன்று": 3, "நான்கு": 4,
+    "ஐந்து": 5, "ஆறு": 6, "ஏழு": 7, "எட்டு": 8, "ஒன்பது": 9, "பத்து": 10,
+    "இருபது": 20, "முப்பது": 30, "நாற்பது": 40, "ஐம்பது": 50,
+    "அறுபது": 60, "எழுபது": 70, "எண்பது": 80, "தொண்ணூறு": 90,
+}
+NUM_WORDS = {**WORD_NUM, **WORD_NUM_HI, **WORD_NUM_KN, **WORD_NUM_TA}
 
 SCALE_WORDS = {
     "lakh": 100_000, "lakhs": 100_000, "lac": 100_000, "laksha": 100_000,
@@ -210,6 +230,7 @@ SCALE_WORDS = {
     "hundred": 100, "sau": 100, "nooru": 100,
     "लाख": 100_000, "हज़ार": 1_000, "हजार": 1_000, "सौ": 100,
     "ಲಕ್ಷ": 100_000, "ಸಾವಿರ": 1_000, "ನೂರು": 100,
+    "லட்சம்": 100_000, "இலட்சம்": 100_000, "ஆயிரம்": 1_000, "நூறு": 100,
 }
 
 _DEV_DIGITS = str.maketrans("०१२३४५६७८९೦೧೨೩೪೫೬೭೮೯", "0123456789" * 2)
@@ -217,7 +238,7 @@ _DEV_DIGITS = str.maketrans("०१२३४५६७८९೦೧೨೩೪೫೬
 # so conjuncts like 'पचास' stay one token
 _TOKEN_RE = re.compile(
     r"\d[\d,]*(?:\.\d+)?|[^\W\d_](?:[^\W\d_]|[\u0300-\u036f]|"
-    r"[\u0900-\u097f]|[\u0c80-\u0cff])*", re.UNICODE)
+    r"[\u0900-\u097f]|[\u0b80-\u0bff]|[\u0c80-\u0cff])*", re.UNICODE)
 _NUM_TOKEN_RE = re.compile(r"\d[\d,]*(?:\.\d+)?$")
 
 
@@ -369,6 +390,8 @@ def parse_slot_value(slot: Slot, text: str, lang: str = "en") -> dict[str, Any]:
 def transcribe(audio_bytes: bytes, lang: str, ctx=None) -> str:
     """Record-and-transcribe: returns transcript text for the merchant to
     confirm. This is NOT a real-time voice conversation."""
+    if sarvam.enabled():
+        return sarvam.transcribe(audio_bytes, lang, ctx)
     prompt = (f"Transcribe this audio. The speaker is talking in {LANG_NAMES[lang]}. "
               "Return only the transcript text, with no commentary.")
     return complete(prompt, audio=audio_bytes, json_output=False,

@@ -19,12 +19,19 @@ SAMPLE_DOCS = {"Supplier invoice": ASSETS / "demo_invoice.png",
                "Khata page": ASSETS / "demo_khata.png"}
 # Scripted answers for the DEMO01 walkthrough (synthetic).
 SAMPLE_ANSWERS = {
-    "monthly_sales": "200000", "cash_sales": "90000", "other_digital": "don't know",
-    "inventory_purchases": "70000", "supplier_credit_days": "30",
+    "monthly_sales": "200000", "cash_sales": "90000", "inventory_purchases": "70000", "supplier_credit_days": "30",
     "supplier_dues": "40000", "rent": "12000", "wages": "18000",
     "utilities": "3500", "receivables": "6000", "existing_debt": "54000",
     "monthly_instalment": "4500", "loan_purpose": "Restock before festival season",
     "requested_amount": "50000"}
+
+
+def sample_docs(merchant: dict) -> dict:
+    """A shop's own sample pages when we have drawn them, else the standard pair."""
+    own = ASSETS / "-".join(merchant["name"].lower().split())
+    if (own / "khata.png").exists():
+        return {"Supplier invoice": own / "invoice.png", "Khata page": own / "khata.png"}
+    return SAMPLE_DOCS
 
 
 def offline() -> bool:

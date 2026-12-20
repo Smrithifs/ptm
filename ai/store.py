@@ -17,6 +17,15 @@ from typing import Optional
 from ai.evidence import EvidenceLedger, Fact
 
 SCHEMA = """
+CREATE TABLE IF NOT EXISTS offers (
+    id INTEGER PRIMARY KEY AUTOINCREMENT, merchant_id TEXT NOT NULL, lender TEXT NOT NULL,
+    amount INTEGER NOT NULL, status TEXT NOT NULL DEFAULT 'open', ts TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS contacts (merchant_id TEXT PRIMARY KEY, phone TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS profiles (
+    identity TEXT PRIMARY KEY, merchant_id TEXT NOT NULL, owner TEXT, business TEXT,
+    shop_type TEXT, city TEXT, language TEXT, aadhaar_last4 TEXT, sample_upi INTEGER
+);
 CREATE TABLE IF NOT EXISTS cases (
     case_id TEXT PRIMARY KEY,
     merchant_id TEXT NOT NULL,
@@ -116,6 +125,54 @@ class CaseStore:
 
     # ------------------------------------------------------------ cases
 
+    def save_profile(self, p: dict) -> None:
+        """Demo-mode sign-up details. Only the last 4 Aadhaar digits are kept."""
+        cols = ("identity", "merchant_id", "owner", "business", "shop_type", "city",
+                "language", "aadhaar_last4", "sample_upi")
+        self._conn.execute(
+            f"INSERT OR REPLACE INTO profiles ({', '.join(cols)}) "
+            f"VALUES ({', '.join('?' * len(cols))})", [p[c] for c in cols])
+        self._conn.commit()
+
+    def profiles(self) -> list[dict]:
+        return [dict(r) for r in
+                self._conn.execute("SELECT * FROM profiles ORDER BY rowid")]
+
+    def offers(self, merchant_id: str) -> list[dict]:
+        return [dict(r) for r in self._conn.execute(
+            "SELECT * FROM offers WHERE merchant_id=? ORDER BY id", (merchant_id,))]
+
+    def accepted_offer(self, merchant_id: str) -> Optional[dict]:
+        return next((o for o in self.offers(merchant_id) if o["status"] == "accepted"), None)
+
+    def add_offer(self, merchant_id: str, lender: str, amount: int) -> bool:
+        if any(o["lender"] == lender and o["status"] == "open" for o in self.offers(merchant_id)):
+            return False
+        self._conn.execute("INSERT INTO offers(merchant_id, lender, amount, ts) VALUES (?,?,?,?)",
+                           (merchant_id, lender, amount, _now()))
+        self._conn.commit()
+        return True
+
+    def accept_offer(self, merchant_id: str, offer_id: int) -> None:
+        """One offer is taken; every other open one closes in the same write."""
+        if self.accepted_offer(merchant_id):
+            return
+        self._conn.execute(
+            "UPDATE offers SET status = CASE WHEN id=? THEN 'accepted' ELSE 'closed' END "
+            "WHERE merchant_id=? AND status='open' AND EXISTS "
+            "(SELECT 1 FROM offers WHERE id=? AND merchant_id=? AND status='open')",
+            (offer_id, merchant_id, offer_id, merchant_id))
+        self._conn.commit()
+
+    def phone(self, merchant_id: str) -> Optional[str]:
+        row = self._conn.execute("SELECT phone FROM contacts WHERE merchant_id=?",
+                                 (merchant_id,)).fetchone()
+        return row["phone"] if row else None
+
+    def set_phone(self, merchant_id: str, phone: str) -> None:
+        self._conn.execute("INSERT OR REPLACE INTO contacts VALUES (?,?)", (merchant_id, phone))
+        self._conn.commit()
+
     def create_case(self, merchant_id: str, lang: str = "en") -> str:
         case_id = f"case_{uuid.uuid4().hex[:10]}"
         now = _now()
@@ -143,6 +200,10 @@ class CaseStore:
 
     # ------------------------------------------------------------ turns
 
+    def _touch(self, case_id: str) -> None:
+        self._conn.execute("UPDATE cases SET updated_at=? WHERE case_id=?",
+                           (_now(), case_id))
+
     def add_turn(self, case_id: str, turn: dict) -> None:
         self._conn.execute(
             "INSERT INTO turns(case_id, seq, slot, question, answer_text, status,"
@@ -150,6 +211,7 @@ class CaseStore:
             (case_id, turn.get("seq"), turn.get("slot"), turn.get("question"),
              turn.get("answer_text"), turn.get("status"), turn.get("fact_id"),
              turn.get("note"), _now()))
+        self._touch(case_id)
         self._conn.commit()
         self._audit(case_id, "turn_added",
                     {"seq": turn.get("seq"), "slot": turn.get("slot"),
@@ -170,6 +232,8 @@ class CaseStore:
                 " VALUES (?,?,?,?)",
                 (case_id, f.id, json.dumps(f.to_dict(), ensure_ascii=False), _now()))
             added += cur.rowcount
+        if added:
+            self._touch(case_id)
         self._conn.commit()
         if added:
             self._audit(case_id, "facts_added", {"count": added})
@@ -203,6 +267,7 @@ class CaseStore:
              json.dumps({k: v for k, v in doc.items()
                          if k != "facts"}, ensure_ascii=False, default=str),
              _now()))
+        self._touch(case_id)
         self._conn.commit()
         self._audit(case_id, "document_saved",
                     {"document_id": doc.get("document_id"),

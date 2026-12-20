@@ -1,4 +1,4 @@
-# Bolo Credit
+# Udaan
 
 A hackathon prototype of a merchant financial-evidence system for a regulated
 lender. It interviews a merchant in English, Hindi or Kannada, reads khata /

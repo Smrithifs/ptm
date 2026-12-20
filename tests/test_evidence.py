@@ -188,3 +188,18 @@ def test_query_by_period_overlap():
     led.add_fact(field="rent_inr", value=3, source_type="interview",
                  period=Period.unknown_period())
     assert len(led.query(field="rent_inr", period=nov)) == 1
+
+
+def test_shop_sample_pages_are_read_with_stock():
+    from ui import demo_case as dc
+    from ai.bill_reader import read_document
+    docs = dc.sample_docs({"name": "sri sai stores"})
+    khata = read_document(docs["Khata page"].read_bytes(), "image/png", "U1", use_recorded=True)
+    bill = read_document(docs["Supplier invoice"].read_bytes(), "image/png", "U1", use_recorded=True)
+    assert khata["status"] == "ok" and not khata["issues"]
+    assert [s["item"] for s in khata["result"]["stock"]][:2] == ["Rice", "Wheat"]
+    assert bill["status"] == "ok" and bill["result"]["amount_outstanding_inr"] == 18000
+    from ai.bill_reader import khata_analysis
+    notes = " ".join(khata_analysis(khata["result"]))
+    assert "₹18,850" in notes and "₹5,500" in notes and "Sugar, 68%" in notes
+    assert khata_analysis(bill["result"]) == []

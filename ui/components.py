@@ -9,6 +9,7 @@ import altair as alt
 import pandas as pd
 import streamlit as st
 
+from ai.bill_reader import khata_analysis
 from ui.theme import CLAIM, FONT, INK, MUTED, PAPER, PROVEN, html, inr, text
 
 FIELD_LABELS = {
@@ -112,6 +113,69 @@ def proof_bar(memo: dict, who: str = "The merchant") -> None:
          f'aria-label="{text(claim)}">{bar}</div><div class="bc-key">{key}</div>')
 
 
+def stock_table(result: dict) -> None:
+    """Quantities written in the khata's stock register. Context only, not money."""
+    rows = result.get("stock") or []
+    if not rows:
+        khata_notes(result)
+        return
+    body = "".join(
+        f"<tr><td>{text(str(s['item']))}</td>" + "".join(
+            f"<td>{s[k]:g} {text(str(s['unit'] or ''))}</td>" if s[k] is not None else "<td>-</td>"
+            for k in ("opening", "received", "sold", "left")) + "</tr>"
+        for s in rows)
+    html('<p><b>Stock register</b></p><table style="width:100%;text-align:left">'
+         "<tr><th>Item</th><th>At start</th><th>Received</th><th>Sold</th><th>Left</th></tr>"
+         f"{body}</table>")
+    khata_notes(result)
+
+
+def khata_notes(result: dict) -> None:
+    lines = khata_analysis(result)
+    if lines:
+        html("<p><b>What the khata shows</b></p><ul>"
+             + "".join(f"<li>{text(x)}</li>" for x in lines) + "</ul>")
+
+
+# ------------------------------------------------------ closing review
+
+def next_steps(memo: dict) -> list[str]:
+    """What would strengthen the file. Never an approve or decline."""
+    steps = []
+    gap = _gap(memo)
+    if gap and gap.get("unsupported_amount_inr"):
+        steps.append(f"Back up the remaining {inr(gap['unsupported_amount_inr'])} a month: "
+                     "a longer khata record, cash receipts or a bank statement.")
+    recon = memo.get("reconciliation", {})
+    open_items = [d for d in recon.get("data_inconsistencies", [])
+                  if d["resolution_status"] != "explained" and d["type"] != "unexplained_sales_gap"]
+    steps += [f"Clear up: {ISSUE_TITLES.get(d['type'], label(d['type'])).lower()}." for d in open_items]
+    cap = memo.get("repayment_capacity", {})
+    if cap.get("status") == "insufficient_evidence":
+        missing = ", ".join(str(m).replace("_", " ") for m in cap.get("missing", []))
+        steps.append(f"Answer or document: {missing or 'the essential costs'}.")
+    elif cap.get("status") == "no_headroom":
+        steps.append("Verified cash does not yet cover this month's dues. Look again after "
+                     "supplier dues are paid down or more sales are verified.")
+    return steps or ["The figures are consistent. A lender can now review the file."]
+
+
+def closing_review(memo: dict) -> None:
+    upi, declared, gap = _component(memo, "upi_revenue"), _declared_sales(memo), _gap(memo)
+    if gap and declared:
+        backed = declared - (gap.get("unsupported_amount_inr") or 0)
+        summary = (f"Of the {inr(declared)} a month stated, {inr(backed)} is backed by evidence "
+                   f"({backed / declared:.0%}).")
+    elif upi is not None:
+        summary = f"UPI shows {inr(upi)} a month" + (f" against {inr(declared)} stated." if declared else ".")
+    else:
+        summary = "There is no sales evidence yet."
+    html(f'<div class="bc-issue"><h4>Final review</h4><p>{text(summary)}</p>'
+         '<p><b>Suggested next steps</b></p><ul>'
+         + "".join(f"<li>{text(s)}</li>" for s in next_steps(memo))
+         + '</ul><p class="bc-sub">A person makes the lending decision.</p></div>')
+
+
 # -------------------------------------------------------------- capacity
 
 def range_block(memo: dict, requested=None) -> None:
@@ -158,7 +222,7 @@ def capacity_khata(memo: dict) -> None:
 def _style(chart, height):
     return (chart.properties(height=height).configure_view(strokeWidth=0)
             .configure(font=FONT.replace("'", ""), background="transparent")
-            .configure_axis(labelColor=MUTED, titleColor=MUTED, gridColor="#E8EAF0",
+            .configure_axis(labelColor=MUTED, titleColor=MUTED, gridColor="#8E1B2E",
                             domain=False, ticks=False, labelFontSize=13, labelPadding=8))
 
 

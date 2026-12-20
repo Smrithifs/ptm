@@ -36,7 +36,7 @@ def _changes(memos: list[dict], live: dict) -> None:
 
 def _decide(store: CaseStore, case_id: str) -> None:
     st.subheader("Your decision")
-    st.caption("Recorded by a person. Bolo Credit never recommends approving or declining.")
+    st.caption("Recorded by a person. Udaan never recommends approving or declining.")
     with st.form(f"dec_{case_id}", border=False, clear_on_submit=True):
         pick = st.segmented_control("Decision", DECISIONS, key=f"pick_{case_id}")
         why = st.text_area("Reason", key=f"why_{case_id}", height=100,
@@ -63,26 +63,31 @@ def _notes(store: CaseStore, case_id: str) -> None:
              f'<p class="bc-sub">{text(n["ts"][:16].replace("T", " "))} UTC</p></div>')
 
 
-def render() -> None:
+def render(merchants: dict | None = None) -> None:
     store = CaseStore(dc.DB_PATH)
-    merchants = {m["id"]: m for m in load_merchants()}
+    merchants = merchants or {m["id"]: m for m in load_merchants()}
     cases = sorted(store.list_cases(), key=lambda x: x["updated_at"], reverse=True)
 
     def add_sample() -> None:
         with CaseStore(dc.DB_PATH) as s:
             st.session_state["lender_case"] = dc.build_sample_case(s, merchants["DEMO01"])
 
-    if not cases:
+    if not any(x["merchant_id"] in merchants for x in cases):
         st.header("No cases to review yet")
         st.write("Run an interview in the merchant view, or open a finished sample case.")
         st.button("Open the sample case", type="primary", on_click=add_sample)
         return
-    info = {x["case_id"]: x for x in cases}
-    a, b = st.columns([4, 1], vertical_alignment="bottom")
-    case_id = a.selectbox("Case", list(info), key="lender_case", format_func=lambda k: (
+    newest: dict = {}                      # one entry per shop: its current case
+    for x in sorted(cases, key=lambda x: (x["status"] == "open", x["updated_at"]), reverse=True):
+        shop = merchants.get(x["merchant_id"])
+        if shop:
+            newest.setdefault((shop["name"].strip().lower(), shop["city"]), x)
+    info = {x["case_id"]: x for x in sorted(newest.values(), key=lambda x: x["updated_at"], reverse=True)}
+    if st.session_state.get("lender_case") not in info:
+        st.session_state.pop("lender_case", None)
+    case_id = st.selectbox("Shop", list(info), key="lender_case", format_func=lambda k: (
         f"{merchants.get(info[k]['merchant_id'], {}).get('name', info[k]['merchant_id'])}"
-        f", updated {info[k]['updated_at'][:16].replace('T', ' ')} UTC ({k[-4:]})"))
-    b.button("Add sample case", on_click=add_sample, width="stretch")
+        f", updated {info[k]['updated_at'][:16].replace('T', ' ')} UTC"))
 
     merchant = merchants.get(info[case_id]["merchant_id"], {})
     ledger = store.load_ledger(case_id, info[case_id]["merchant_id"])
@@ -102,6 +107,7 @@ def render() -> None:
     review, cash, evidence, changes, decide = st.tabs(
         ["Review", "Cash flow", "Evidence", "What changed", "Decide"])
     with review:
+        c.closing_review(memo)
         st.subheader("Needs your attention")
         c.issues(memo)
         st.subheader("Six separate checks, no combined score")
@@ -118,6 +124,8 @@ def render() -> None:
     with evidence:
         st.subheader("Every figure and where it came from")
         c.evidence_table([f.to_dict() for f in ledger.all()])
+        for reading in dc.documents(store, case_id):
+            c.stock_table(reading.get("result", {}))
         with st.expander("Audit trail"):
             st.dataframe([{"When": e["ts"], "Action": e["action"].replace("_", " "),
                            "Detail": e["detail_json"]} for e in store.audit_entries(case_id)],

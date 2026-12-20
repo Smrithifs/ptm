@@ -1,10 +1,10 @@
 [theme]
-base = "light"
+base = "dark"
 primaryColor = "#8E1B2E"
-backgroundColor = "#F4F5F8"
-secondaryBackgroundColor = "#FFFFFF"
-textColor = "#1B2033"
-borderColor = "#D5D9E3"
+backgroundColor = "#000000"
+secondaryBackgroundColor = "#1A1A1A"
+textColor = "#FFFFFF"
+borderColor = "#8E1B2E"
 baseRadius = "8px"
 showWidgetBorder = true
 
@@ -13,3 +13,5 @@ toolbarMode = "minimal"
 
 [browser]
 gatherUsageStats = false
+
+# Local Google sign-in needs: streamlit run app.py --server.port 8510
